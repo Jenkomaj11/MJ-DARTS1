@@ -1,0 +1,131 @@
+
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MJ Darts</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main class="app">
+
+    <header>
+        <h1>🎯 MJ <span>DARTS</span></h1>
+        <p>SMART DARTS SCORING SYSTEM</p>
+    </header>
+
+    <section class="settings">
+        <select id="gameMode">
+            <option value="301">301</option>
+            <option value="501" selected>501</option>
+            <option value="701">701</option>
+        </select>
+
+        <input id="name1" value="Maj" placeholder="Igralec 1">
+        <input id="name2" value="Igralec 2" placeholder="Igralec 2">
+
+        <button onclick="newGame()">Nova igra</button>
+    </section>
+
+    <section class="scoreboard">
+
+        <div class="player active" id="player0">
+            <h2 id="playerName0">Maj</h2>
+            <div class="score" id="score0">501</div>
+            <p>Povprečje: <span id="avg0">0.00</span></p>
+        </div>
+
+        <div class="player" id="player1">
+            <h2 id="playerName1">Igralec 2</h2>
+            <div class="score" id="score1">501</div>
+            <p>Povprečje: <span id="avg1">0.00</span></p>
+        </div>
+
+    </section>
+
+    <h3 id="status">Maj je na potezi</h3>
+
+    <section class="throws">
+        <div id="dart0">–</div>
+        <div id="dart1">–</div>
+        <div id="dart2">–</div>
+    </section>
+
+    <p class="round">
+        Rezultat serije: <strong id="roundScore">0</strong>
+    </p>
+
+    <section class="multipliers">
+        <button class="selected" id="single"
+            onclick="setMultiplier(1)">SINGLE</button>
+        <button id="double"
+            onclick="setMultiplier(2)">DOUBLE</button>
+        <button id="triple"
+            onclick="setMultiplier(3)">TRIPLE</button>
+    </section>
+
+    <section id="numbers" class="numbers"></section>
+
+    <section class="special">
+        <button onclick="addDart(0, 1)">MISS</button>
+        <button onclick="addDart(25, 1)">25</button>
+        <button onclick="addDart(25, 2)">BULL 50</button>
+    </section>
+
+    <section class="actions">
+        <button onclick="undo()">↶ Razveljavi</button>
+        <button onclick="nextPlayer()">Naslednji igralec →</button>
+    </section>
+
+<section class="camera-section">
+
+    <h2>🎥 Smart Camera</h2>
+
+    <div id="cameraStatus">
+        Kamera ni povezana
+    </div>
+
+    <div class="camera-preview">
+        <video id="cameraVideo" autoplay
+            playsinline muted></video>
+        <canvas id="cameraCanvas"></canvas>
+    </div>
+
+    <div class="camera-buttons">
+        <button onclick="startCamera()">
+            Vklopi kamero
+        </button>
+
+        <button onclick="stopCamera()">
+            Izklopi kamero
+        </button>
+
+        <button onclick="captureReference()">
+            Zajemi prazno tarčo
+        </button>
+
+        <button onclick="detectChanges()">
+            Preveri zadetek
+        </button>
+    </div>
+
+    <p id="detectionStatus">
+        Čakanje na kamero ...
+    </p>
+
+</section>
+
+    <footer>
+        <p>🔴 Kamera še ni povezana</p>
+        <p>MJ Darts | Version 1.0</p>
+    </footer>
+
+</main>
+
+<script src="script.js"></script>
+<script src="camera.js"></script>
+<script src="detection.js"></script>
+</body>
+</html>

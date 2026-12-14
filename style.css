@@ -1,0 +1,247 @@
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #090e17;
+    color: #ffffff;
+    font-family: Arial, sans-serif;
+}
+
+.app {
+    max-width: 800px;
+    margin: auto;
+    padding: 20px;
+}
+
+header {
+    text-align: center;
+    margin-bottom: 25px;
+}
+
+header h1 {
+    font-size: 38px;
+    letter-spacing: 3px;
+    margin-bottom: 5px;
+}
+
+header h1 span {
+    color: #22c55e;
+}
+
+header p {
+    color: #94a3b8;
+    font-size: 11px;
+    letter-spacing: 3px;
+}
+
+.settings {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+input, select, button {
+    font: inherit;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    padding: 13px;
+    color: white;
+    background: #1e293b;
+    min-width: 0;
+}
+
+button {
+    cursor: pointer;
+    font-weight: bold;
+    transition: background 0.15s;
+    touch-action: manipulation;
+}
+
+button:hover {
+    background: #334155;
+}
+
+.scoreboard {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.player {
+    text-align: center;
+    padding: 20px 8px;
+    border: 2px solid #334155;
+    border-radius: 15px;
+    background: #111827;
+}
+
+.player.active {
+    border-color: #22c55e;
+    box-shadow: 0 0 18px #22c55e25;
+}
+
+.player h2 {
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+.score {
+    font-size: clamp(42px, 10vw, 75px);
+    font-weight: bold;
+}
+
+.active .score {
+    color: #22c55e;
+}
+
+.player p {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+#status {
+    text-align: center;
+    color: #22c55e;
+    min-height: 24px;
+}
+
+.throws {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+
+.throws div {
+    background: #111827;
+    border: 1px solid #334155;
+    padding: 20px 5px;
+    text-align: center;
+    border-radius: 10px;
+    font-size: 25px;
+    font-weight: bold;
+}
+
+.round {
+    text-align: center;
+    color: #94a3b8;
+}
+
+.round strong {
+    color: white;
+    font-size: 24px;
+}
+
+.multipliers, .special {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.multipliers button.selected {
+    background: #15803d;
+    border-color: #22c55e;
+}
+
+.numbers {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+}
+
+.numbers button {
+    font-size: 21px;
+    min-height: 52px;
+}
+
+.special button {
+    background: #374151;
+}
+
+.actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.actions button:last-child {
+    background: #15803d;
+}
+
+footer {
+    margin-top: 25px;
+    text-align: center;
+    color: #64748b;
+    font-size: 12px;
+}
+
+@media (max-width: 480px) {
+    .app {
+        padding: 12px;
+    }
+
+    button {
+        padding: 12px 5px;
+    }
+
+    header h1 {
+        font-size: 30px;
+    }
+}
+
+.camera-section {
+    margin-top: 30px;
+    padding: 18px;
+    background: #111827;
+    border: 1px solid #334155;
+    border-radius: 15px;
+}
+
+.camera-section h2 {
+    color: #22c55e;
+    text-align: center;
+}
+
+.camera-preview {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #000;
+}
+
+#cameraVideo {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+#cameraCanvas {
+    display: none;
+    width: 100%;
+    height: auto;
+}
+
+.camera-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 15px;
+}
+
+.camera-buttons button:first-child {
+    background: #15803d;
+}
+
+#cameraStatus,
+#detectionStatus {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 14px;
+    padding: 10px;
+}
