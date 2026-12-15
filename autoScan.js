@@ -48,64 +48,164 @@ const autoNumbers = [
 // NALAGANJE OPENCV
 // ==========================================
 
-async function loadAutoOpenCV() {
+// ==========================================
+// OPENCV LOADER V4.1.2
+// ==========================================
 
-    const deadline = Date.now() + 45000;
+function loadAutoOpenCV() {
 
-    while (Date.now() < deadline) {
+    opencvStatus.textContent =
+        "Nalagam OpenCV...";
+
+    opencvStatus.style.color =
+        "#f59e0b";
+
+    let finished = false;
+    let timer = null;
+
+    function ready(library) {
+
+        if (finished || !library) return;
+
+        if (
+            typeof library.Mat !== "function"
+        ) return;
 
         try {
 
-            let library = window.cv;
-
-            if (library &&
-                typeof library.then === "function") {
-
-                library = await Promise.race([
-                    library,
-                    new Promise(resolve =>
-                        setTimeout(
-                            () => resolve(null),
-                            1000
-                        )
-                    )
-                ]);
-            }
-
-            if (
-                library &&
-                typeof library.Mat === "function" &&
-                typeof library.fitEllipse === "function"
-            ) {
-
-                autoCV = library;
-
-                opencvStatus.textContent =
-                    "✓ OpenCV pripravljen";
-
-                opencvStatus.style.color =
-                    "#22c55e";
-
-                return;
-            }
+            const test = new library.Mat();
+            test.delete();
 
         } catch (error) {
-            console.error(error);
+            return;
         }
 
-        await new Promise(resolve =>
-            setTimeout(resolve, 500)
-        );
+        if (
+            typeof library.fitEllipse !== "function"
+        ) {
+
+            finished = true;
+            clearInterval(timer);
+
+            opencvStatus.textContent =
+                "OpenCV naložen, vendar manjka fitEllipse.";
+
+            opencvStatus.style.color =
+                "#ef4444";
+
+            return;
+        }
+
+        autoCV = library;
+
+        finished = true;
+        clearInterval(timer);
+
+        opencvStatus.textContent =
+            "✓ OpenCV pripravljen";
+
+        opencvStatus.style.color =
+            "#22c55e";
     }
 
-    opencvStatus.textContent =
-        "OpenCV se ni naložil. Osveži stran.";
+    window.Module = {
 
-    opencvStatus.style.color = "#ef4444";
+        onRuntimeInitialized: function() {
+
+            ready(window.cv);
+        }
+    };
+
+    const script =
+        document.createElement("script");
+
+    script.src =
+        "https://docs.opencv.org/4.x/opencv.js";
+
+    script.async = true;
+
+    script.onload = function() {
+
+        if (finished) return;
+
+        opencvStatus.textContent =
+            "OpenCV prenesen. Inicializiram...";
+
+        const library = window.cv;
+
+        if (
+            library &&
+            typeof library.then === "function"
+        ) {
+
+            library.then(function(module) {
+
+                ready(module);
+
+            }, function(error) {
+
+                finished = true;
+                clearInterval(timer);
+
+                opencvStatus.textContent =
+                    "Napaka inicializacije: " +
+                    String(error);
+
+                opencvStatus.style.color =
+                    "#ef4444";
+            });
+
+        } else if (library) {
+
+            library.onRuntimeInitialized =
+                function() {
+                    ready(library);
+                };
+
+            ready(library);
+        }
+    };
+
+    script.onerror = function() {
+
+        finished = true;
+        clearInterval(timer);
+
+        opencvStatus.textContent =
+            "Napaka: OpenCV ni mogoče prenesti.";
+
+        opencvStatus.style.color =
+            "#ef4444";
+    };
+
+    const started = Date.now();
+
+    timer = setInterval(function() {
+
+        if (finished) return;
+
+        ready(window.cv);
+
+        if (finished) return;
+
+        if (Date.now() - started > 120000) {
+
+            finished = true;
+            clearInterval(timer);
+
+            opencvStatus.textContent =
+                "OpenCV: čas nalaganja je potekel.";
+
+            opencvStatus.style.color =
+                "#ef4444";
+        }
+
+    }, 500);
+
+    document.head.appendChild(script);
 }
 
 loadAutoOpenCV();
-
 
 // ==========================================
 // ZAČETEK SKENIRANJA
