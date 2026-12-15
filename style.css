@@ -402,3 +402,105 @@ footer {
     color: white;
     font-weight: bold;
 }
+
+#smartPanel {
+    margin-top: 25px;
+    padding: 16px;
+    background: #111827;
+    border: 1px solid #38bdf8;
+    border-radius: 14px;
+}
+
+#smartPanel h2 {
+    color: #38bdf8;
+    text-align: center;
+}
+
+#smartStatus {
+    text-align: center;
+    color: #94a3b8;
+    min-height: 45px;
+    line-height: 1.5;
+}
+
+#smartCanvas {
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid #334155;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+#smartCanvas[hidden] {
+    display: none !important;
+}
+
+.smart-result {
+    background: #0b1120;
+    padding: 20px;
+    margin: 15px 0;
+    border-radius: 10px;
+    text-align: center;
+}
+
+.smart-result p {
+    color: #94a3b8;
+}
+
+#smartScore {
+    color: #22c55e;
+    font-size: 42px;
+    font-weight: bold;
+    margin: 10px 0;
+}
+
+.smart-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.smart-buttons button {
+    min-height: 50px;
+    padding: 12px;
+    border-radius: 8px;
+    background: #1e293b;
+    color: white;
+    font-weight: bold;
+}
+
+.smart-buttons button:first-child {
+    background: #0369a1;
+    grid-column: span 2;
+}
+
+.smart-buttons button:nth-child(3) {
+    background: #15803d;
+}
+
+.smart-buttons button:last-child {
+    grid-column: span 2;
+}
+
+.smart-help {
+    font-size: 13px;
+    color: #94a3b8;
+    text-align: center;
+    line-height: 1.5;
+}
+
+#smartSensitivity {
+    width: 100%;
+    margin-top: 8px;
+    padding: 12px;
+    border-radius: 8px;
+    background: #1e293b;
+    color: white;
+}
+
+#smartPanel label {
+    display: block;
+    margin-top: 15px;
+    text-align: center;
+}

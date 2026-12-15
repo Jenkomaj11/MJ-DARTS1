@@ -245,6 +245,65 @@
 
 </div>
 
+<div id="smartPanel">
+
+    <h2>Smart Detection v4.0</h2>
+
+    <p id="smartStatus">
+        Avtomatsko zaznavanje ni aktivno.
+    </p>
+
+    <canvas id="smartCanvas" hidden></canvas>
+
+    <div class="smart-result">
+
+        <p>Zaznan zadetek</p>
+
+        <div id="smartScore">–</div>
+
+    </div>
+
+    <div class="smart-buttons">
+
+        <button onclick="startSmartDetection()">
+            Začni avtomatsko zaznavanje
+        </button>
+
+        <button onclick="stopSmartDetection()">
+            Ustavi zaznavanje
+        </button>
+
+        <button onclick="confirmSmartHit()">
+            Potrdi zadetek
+        </button>
+
+        <button onclick="rejectSmartHit()">
+            Zavrni zaznavo
+        </button>
+
+        <button onclick="resetSmartReference()">
+            Ponovno zajemi prazno tarčo
+        </button>
+
+    </div>
+
+    <p class="smart-help">
+        Če je konica napačno označena,
+        se dotakni pravilnega mesta na sliki.
+    </p>
+
+    <label>
+        Občutljivost zaznavanja
+
+        <select id="smartSensitivity">
+            <option value="50">Nizka</option>
+            <option value="35" selected>Srednja</option>
+            <option value="22">Visoka</option>
+        </select>
+    </label>
+
+</div>
+
     <p id="detectionStatus">
         Čakanje na kamero ...
     </p>
@@ -263,5 +322,6 @@
 <script src="detection.js"></script>
 <script src="calibration.js"></script>
 <script src="precision.js"></script>
+<script src="smartDetection.js"></script>
 </body>
 </html>
