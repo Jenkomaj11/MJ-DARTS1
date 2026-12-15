@@ -438,7 +438,30 @@
 
 <div id="smartPanel">
 
-    <h2>Smart Detection v4.0</h2>
+<h3>Smart Dart Detection v4.3</h3>
+
+<button onclick="toggleDartDebug()">
+    🛠 DART DEBUG MODE
+</button>
+
+<div id="dartDebugPanel" hidden>
+
+    <h3>Diagnostika puščic</h3>
+
+    <canvas id="dartDebugCanvas"></canvas>
+
+    <pre id="dartDebugText">
+        Čakam na zaznavanje...
+    </pre>
+
+</div>
+
+<label>
+    Samodejno potrjevanje zadetkov
+    <input type="checkbox" id="dartAutoConfirm">
+</label>
+
+    <h2>Smart Detection v4.3</h2>
 
     <p id="smartStatus">
         Avtomatsko zaznavanje ni aktivno.
@@ -503,7 +526,7 @@
 
     <footer>
         <p>🔴 Kamera še ni povezana</p>
-        <p>MJ Darts | Version 4.2</p>
+        <p>MJ Darts | Version 4.3</p>
     </footer>
 
 </main>
@@ -513,7 +536,7 @@
 <script src="detection.js"></script>
 <script src="calibration.js"></script>
 <script src="precision.js"></script>
-<script src="smartDetection.js"></script>
+<script src="smartDetection.js?v=430"></script>
 <script src="cameraZoom.js?v=413"></script>
 <script src="autoScan.js?v=420"></script>
 </body>

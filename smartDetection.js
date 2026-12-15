@@ -1,7 +1,8 @@
 
-// ======================================
-// MJ DARTS V4.0 - SMART DETECTION
-// ======================================
+// ==========================================
+// MJ DARTS V4.3
+// SMART DART DETECTION + OPENCV + ZOOM
+// ==========================================
 
 const smartVideo =
     document.getElementById("cameraVideo");
@@ -28,129 +29,137 @@ const smartBufferContext =
 
 let smartRunning = false;
 let smartTimer = null;
-
 let smartReference = null;
 let smartEmptyReference = null;
 let smartPreviousFrame = null;
-
 let smartPending = null;
 let smartStableFrames = 0;
+let smartCrop = null;
+let smartSession = null;
+let smartCandidate = null;
+let smartBoardMask = null;
+let smartAccepted = 0;
+let smartWaitingClear = false;
+let smartBusy = false;
+let smartDebug = false;
 
-let smartScaleX = 1;
-let smartScaleY = 1;
-
-
-// ======================================
-// NASTAVITVE
-// ======================================
-
-const SMART_WIDTH = 640;
-const SMART_INTERVAL = 180;
-
-const SMART_MIN_PIXELS = 18;
-const SMART_MAX_CHANGE = 0.045;
-
-const SMART_STABLE_FRAMES = 4;
+const SMART_WIDTH = 1280;
+const SMART_INTERVAL = 300;
+const SMART_STABLE_FRAMES = 3;
 
 
-// ======================================
-// ZAJEM SLIKE
-// ======================================
+// ==========================================
+// OPENCV
+// ==========================================
 
-function getSmartFrame() {
+function getSmartCV() {
 
     if (
-        smartVideo.readyState < 2 ||
-        !smartVideo.videoWidth ||
-        !smartVideo.videoHeight
+        typeof autoCV !== "undefined" &&
+        autoCV
     ) {
-        return null;
+        return autoCV;
     }
 
-    if (
-        smartVideo.videoWidth !==
-            smartBuffer.width * smartScaleX ||
-        Math.abs(
-            smartVideo.videoHeight -
-            smartBuffer.height * smartScaleY
-        ) > 1
-    ) {
-        return null;
+    return null;
+}
+
+
+// ==========================================
+// DEBUG MODE
+// ==========================================
+
+function toggleDartDebug() {
+
+    smartDebug = !smartDebug;
+
+    document.getElementById(
+        "dartDebugPanel"
+    ).hidden = !smartDebug;
+}
+
+function writeDartDebug(text) {
+
+    const target =
+        document.getElementById(
+            "dartDebugText"
+        );
+
+    if (target) {
+        target.textContent = text;
     }
+}
 
-    smartBufferContext.drawImage(
-        smartVideo,
-        0,
-        0,
-        smartBuffer.width,
-        smartBuffer.height
-    );
 
-    return smartBufferContext.getImageData(
-        0,
-        0,
-        smartBuffer.width,
-        smartBuffer.height
+// ==========================================
+// PREVERJANJE KAMERE
+// ==========================================
+
+function smartCameraReady() {
+
+    return Boolean(
+
+        smartVideo.srcObject &&
+
+        smartVideo.readyState >= 2 &&
+
+        smartVideo.videoWidth &&
+
+        smartVideo.videoHeight
     );
 }
 
 
-// ======================================
-// ZAGON ZAZNAVANJA
-// ======================================
+// ==========================================
+// PRIPRAVA POVECANE SLIKE
+// ==========================================
 
-function startSmartDetection() {
+function setupSmartFrame() {
 
-    if (smartRunning) return;
+    smartCrop =
+        typeof getCameraCrop === "function"
 
-    if (
-        !smartVideo.srcObject ||
-        !smartVideo.videoWidth ||
-        !smartVideo.videoHeight
-    ) {
-        smartStatus.textContent =
-            "Najprej vklopi kamero.";
+            ? getCameraCrop()
 
-        return;
-    }
+            : {
 
-    if (
-        typeof scoreFromPosition !== "function" ||
-        typeof addDart !== "function"
-    ) {
-        smartStatus.textContent =
-            "Manjka povezava s sistemom točk.";
+                x: 0,
+                y: 0,
 
-        return;
-    }
+                width: smartVideo.videoWidth,
 
-    if (
-        !window.confirm(
-            "Ali je tarča kalibrirana, prazna " +
-            "in telefon popolnoma pri miru?"
+                height: smartVideo.videoHeight
+            };
+
+    const scale = Math.min(
+
+        1,
+
+        SMART_WIDTH / Math.max(
+
+            smartCrop.width,
+
+            smartCrop.height
         )
-    ) {
-        return;
-    }
-
-    smartBuffer.width = Math.min(
-        SMART_WIDTH,
-        smartVideo.videoWidth
     );
 
-    smartBuffer.height = Math.round(
-        smartBuffer.width *
-        smartVideo.videoHeight /
-        smartVideo.videoWidth
+    smartBuffer.width = Math.max(
+
+        1,
+
+        Math.round(
+            smartCrop.width * scale
+        )
     );
 
-    smartScaleX =
-        smartVideo.videoWidth /
-        smartBuffer.width;
+    smartBuffer.height = Math.max(
 
-    smartScaleY =
-        smartVideo.videoHeight /
-        smartBuffer.height;
+        1,
+
+        Math.round(
+            smartCrop.height * scale
+        )
+    );
 
     smartCanvas.width =
         smartBuffer.width;
@@ -158,42 +167,324 @@ function startSmartDetection() {
     smartCanvas.height =
         smartBuffer.height;
 
+    smartSession = {
+
+        width: smartVideo.videoWidth,
+
+        height: smartVideo.videoHeight,
+
+        track: smartVideo.srcObject
+            .getVideoTracks()[0],
+
+        revision:
+            typeof zoomRevision !== "undefined"
+                ? zoomRevision
+                : 0,
+
+        profile: boardProfile.value,
+
+        matrix: JSON.stringify(
+            calibrationMatrix
+        )
+    };
+
+    smartBoardMask = null;
+}
+
+
+// ==========================================
+// PRETVORBA KOORDINAT
+// ==========================================
+
+function smartToOriginal(x, y) {
+
+    return {
+
+        x: smartCrop.x +
+
+            x * smartCrop.width /
+            smartBuffer.width,
+
+        y: smartCrop.y +
+
+            y * smartCrop.height /
+            smartBuffer.height
+    };
+}
+
+
+// ==========================================
+// PREVERJANJE KALIBRACIJE
+// ==========================================
+
+function smartSessionValid() {
+
+    if (
+        !smartSession ||
+        !smartCameraReady() ||
+        !calibrationMatrix
+    ) {
+        return false;
+    }
+
+    return (
+
+        smartSession.width ===
+        smartVideo.videoWidth &&
+
+        smartSession.height ===
+        smartVideo.videoHeight &&
+
+        smartSession.track ===
+        smartVideo.srcObject
+            .getVideoTracks()[0] &&
+
+        smartSession.profile ===
+        boardProfile.value &&
+
+        smartSession.matrix ===
+        JSON.stringify(calibrationMatrix) &&
+
+        smartSession.revision ===
+        (
+            typeof zoomRevision !== "undefined"
+                ? zoomRevision
+                : 0
+        )
+    );
+}
+
+
+// ==========================================
+// ZAJEM SLIKE
+// ==========================================
+
+function getSmartFrame() {
+
+    if (!smartSessionValid()) {
+        return null;
+    }
+
+    smartBufferContext.drawImage(
+
+        smartVideo,
+
+        smartCrop.x,
+        smartCrop.y,
+        smartCrop.width,
+        smartCrop.height,
+
+        0,
+        0,
+
+        smartBuffer.width,
+        smartBuffer.height
+    );
+
+    return smartBufferContext.getImageData(
+
+        0,
+        0,
+
+        smartBuffer.width,
+        smartBuffer.height
+    );
+}
+
+
+// ==========================================
+// MASKA OBMOCJA TARCE
+// ==========================================
+
+function createSmartBoardMask() {
+
+    const w = smartBuffer.width;
+    const h = smartBuffer.height;
+
+    const mask =
+        new Uint8Array(w * h);
+
+    for (let y = 0; y < h; y++) {
+
+        for (let x = 0; x < w; x++) {
+
+            const original =
+                smartToOriginal(x, y);
+
+            const point = transformPoint(
+
+                original.x,
+
+                original.y
+            );
+
+            if (!point) continue;
+
+            const radius = Math.hypot(
+
+                point.x,
+
+                point.y
+            );
+
+            // Nekaj prostora zunaj igralnih polj.
+
+            if (radius <= 205) {
+
+                mask[y * w + x] = 255;
+            }
+        }
+    }
+
+    return mask;
+}
+
+
+// ==========================================
+// ZAJEM PRAZNE TARCE
+// ==========================================
+
+function captureSmartEmpty() {
+
+    stopSmartDetection();
+
+    if (!smartCameraReady()) {
+
+        smartStatus.textContent =
+            "Najprej vklopi kamero.";
+
+        return false;
+    }
+
+    if (!calibrationMatrix) {
+
+        smartStatus.textContent =
+            "Najprej kalibriraj tarco.";
+
+        return false;
+    }
+
+    if (!getSmartCV()) {
+
+        smartStatus.textContent =
+            "Pocakaj na OpenCV.";
+
+        return false;
+    }
+
+    setupSmartFrame();
+
     smartReference = getSmartFrame();
 
     if (!smartReference) {
-        smartStatus.textContent =
-            "Slike kamere ni mogoče zajeti.";
 
-        return;
+        smartStatus.textContent =
+            "Zajem slike ni uspel.";
+
+        return false;
     }
 
-    smartEmptyReference = smartReference;
-    smartPreviousFrame = smartReference;
+    smartEmptyReference =
+        smartReference;
+
+    smartPreviousFrame =
+        smartReference;
+
+    smartBoardMask =
+        createSmartBoardMask();
 
     smartPending = null;
+    smartCandidate = null;
     smartStableFrames = 0;
-    smartRunning = true;
+    smartAccepted = 0;
+    smartWaitingClear = false;
 
-    smartScore.textContent = "–";
     smartCanvas.hidden = false;
 
     smartContext.putImageData(
-        smartReference, 0, 0
+
+        smartReference,
+
+        0, 0
     );
 
+    smartScore.textContent = "–";
+
     smartStatus.textContent =
-        "Zaznavanje aktivno. Vrzi eno puščico.";
+        "Prazna tarca zajeta.";
+
+    writeDartDebug(
+
+        "Referencna slika pripravljena.\n" +
+
+        "Kamera: " +
+
+        smartSession.width + " x " +
+
+        smartSession.height + "\n" +
+
+        "Analiza: " +
+
+        smartBuffer.width + " x " +
+
+        smartBuffer.height
+    );
+
+    return true;
+}
+
+
+// ==========================================
+// ZAGON ZAZNAVANJA
+// ==========================================
+
+function startSmartDetection() {
+
+    if (smartRunning) return;
+
+    if (
+
+        typeof autoScanActive !== "undefined" &&
+
+        autoScanActive
+
+    ) {
+        cancelAutoScan();
+    }
+
+    if (!window.confirm(
+
+        "Ali je tarca prazna, kalibrirana " +
+
+        "in telefon popolnoma pri miru?"
+
+    )) {
+        return;
+    }
+
+    if (!captureSmartEmpty()) return;
+
+    calibrationMode = false;
+    scoreTestMode = false;
+    pendingScore = null;
+
+    smartRunning = true;
+
+    smartStatus.textContent =
+        "Zaznavanje aktivno. Vrzi eno puscico.";
 
     smartTimer = setInterval(
+
         smartDetectionLoop,
+
         SMART_INTERVAL
     );
 }
 
 
-// ======================================
+// ==========================================
 // USTAVITEV
-// ======================================
+// ==========================================
 
 function stopSmartDetection() {
 
@@ -202,15 +493,39 @@ function stopSmartDetection() {
     smartTimer = null;
     smartRunning = false;
     smartPending = null;
+    smartCandidate = null;
+    smartStableFrames = 0;
 
     smartStatus.textContent =
         "Avtomatsko zaznavanje ustavljeno.";
 }
 
 
-// ======================================
-// PRIMERJAVA DVEH SLIK
-// ======================================
+// ==========================================
+// OBCUTLJIVOST
+// ==========================================
+
+function getSmartThreshold() {
+
+    const input =
+        document.getElementById(
+            "smartSensitivity"
+        );
+
+    const value =
+        Number(input?.value || 35);
+
+    if (value <= 22) return 14;
+
+    if (value >= 50) return 34;
+
+    return 23;
+}
+
+
+// ==========================================
+// PRIMERJAVA SLIK
+// ==========================================
 
 function compareSmartFrames(
     first,
@@ -218,142 +533,300 @@ function compareSmartFrames(
     threshold
 ) {
 
-    const w = first.width;
-    const h = first.height;
+    const cv = getSmartCV();
 
-    const mask = new Uint8Array(w * h);
+    const mats = [];
 
-    let count = 0;
+    function keep(mat) {
 
-    for (let p = 0; p < w * h; p++) {
+        mats.push(mat);
 
-        const i = p * 4;
-
-        const difference = (
-
-            Math.abs(
-                first.data[i] -
-                second.data[i]
-            ) +
-
-            Math.abs(
-                first.data[i + 1] -
-                second.data[i + 1]
-            ) +
-
-            Math.abs(
-                first.data[i + 2] -
-                second.data[i + 2]
-            )
-
-        ) / 3;
-
-        if (difference > threshold) {
-
-            mask[p] = 1;
-            count++;
-        }
+        return mat;
     }
 
-    return {
-        mask: mask,
-        count: count,
-        ratio: count / (w * h)
-    };
-}
+    try {
 
+        const a = keep(
+            cv.matFromImageData(first)
+        );
 
-// ======================================
-// ISKANJE POVEZANIH OBMOČIJ
-// ======================================
+        const b = keep(
+            cv.matFromImageData(second)
+        );
 
-function findSmartComponents(mask, w, h) {
+        const diff = keep(new cv.Mat());
 
-    const visited =
-        new Uint8Array(w * h);
+        cv.absdiff(a, b, diff);
 
-    const queue =
-        new Int32Array(w * h);
+        const gray = keep(
 
-    const components = [];
+            new cv.Mat(
+                first.height,
+                first.width,
+                cv.CV_8UC1
+            )
+        );
 
-    for (let p = 0; p < mask.length; p++) {
+        // Najvecja sprememba RGB kanala.
+        // Tako zaznamo tudi barvne puscice.
 
-        if (!mask[p] || visited[p]) {
-            continue;
+        for (
+            let i = 0;
+            i < gray.data.length;
+            i++
+        ) {
+
+            const p = i * 4;
+
+            gray.data[i] = Math.max(
+
+                diff.data[p],
+
+                diff.data[p + 1],
+
+                diff.data[p + 2]
+            );
         }
 
-        let head = 0;
-        let tail = 0;
+        const binary = keep(new cv.Mat());
 
-        const points = [];
+        cv.threshold(
 
-        queue[tail++] = p;
-        visited[p] = 1;
+            gray,
 
-        while (head < tail) {
+            binary,
 
-            const index = queue[head++];
+            threshold,
 
-            const x = index % w;
-            const y = Math.floor(index / w);
+            255,
 
-            points.push({ x, y });
+            cv.THRESH_BINARY
+        );
 
-            for (let dy = -1; dy <= 1; dy++) {
+        const kernel = keep(
 
-                for (let dx = -1; dx <= 1; dx++) {
+            cv.getStructuringElement(
 
-                    const nx = x + dx;
-                    const ny = y + dy;
+                cv.MORPH_RECT,
 
-                    if (
-                        nx < 0 || nx >= w ||
-                        ny < 0 || ny >= h
-                    ) continue;
+                new cv.Size(3, 3)
+            )
+        );
 
-                    const next = ny * w + nx;
+        cv.morphologyEx(
 
-                    if (
-                        mask[next] &&
-                        !visited[next]
-                    ) {
-                        visited[next] = 1;
-                        queue[tail++] = next;
-                    }
-                }
+            binary,
+
+            binary,
+
+            cv.MORPH_CLOSE,
+
+            kernel
+        );
+
+        for (
+            let i = 0;
+            i < binary.data.length;
+            i++
+        ) {
+
+            if (!smartBoardMask[i]) {
+
+                binary.data[i] = 0;
             }
         }
 
-        if (points.length >= SMART_MIN_PIXELS) {
-            components.push(points);
+        const changed =
+            cv.countNonZero(binary);
+
+        if (smartDebug) {
+
+            cv.imshow(
+
+                document.getElementById(
+                    "dartDebugCanvas"
+                ),
+
+                binary
+            );
+        }
+
+        const contours = keep(
+            new cv.MatVector()
+        );
+
+        const hierarchy = keep(
+            new cv.Mat()
+        );
+
+        const copy = keep(
+            binary.clone()
+        );
+
+        cv.findContours(
+
+            copy,
+
+            contours,
+
+            hierarchy,
+
+            cv.RETR_EXTERNAL,
+
+            cv.CHAIN_APPROX_NONE
+        );
+
+        const candidates = [];
+
+        for (
+            let i = 0;
+            i < contours.size();
+            i++
+        ) {
+
+            const contour =
+                contours.get(i);
+
+            try {
+
+                if (contour.rows < 5) {
+                    continue;
+                }
+
+                const rect =
+                    cv.boundingRect(contour);
+
+                const rotated =
+                    cv.minAreaRect(contour);
+
+                const length = Math.max(
+
+                    rotated.size.width,
+
+                    rotated.size.height
+                );
+
+                const width = Math.max(
+
+                    1,
+
+                    Math.min(
+
+                        rotated.size.width,
+
+                        rotated.size.height
+                    )
+                );
+
+                const elongation =
+                    length / width;
+
+                if (length < 8) continue;
+
+                if (elongation < 1.35) {
+                    continue;
+                }
+
+                const area =
+                    cv.contourArea(contour);
+
+                if (
+                    rect.width * rect.height >
+                    first.width * first.height * 0.10
+                ) {
+                    continue;
+                }
+
+                const points = [];
+
+                for (
+                    let j = 0;
+                    j < contour.data32S.length;
+                    j += 2
+                ) {
+
+                    points.push({
+
+                        x: contour.data32S[j],
+
+                        y: contour.data32S[j + 1]
+                    });
+                }
+
+                candidates.push({
+
+                    points,
+
+                    rect,
+
+                    area,
+
+                    length,
+
+                    elongation,
+
+                    quality:
+
+                        length *
+
+                        Math.min(elongation, 8)
+                });
+
+            } finally {
+
+                contour.delete();
+            }
+        }
+
+        candidates.sort(
+
+            (a, b) => b.quality - a.quality
+        );
+
+        return {
+
+            changed,
+
+            ratio:
+
+                changed /
+
+                (first.width * first.height),
+
+            candidates
+        };
+
+    } finally {
+
+        for (const mat of mats.reverse()) {
+
+            mat.delete();
         }
     }
-
-    components.sort(
-        (a, b) => b.length - a.length
-    );
-
-    return components;
 }
 
 
-// ======================================
-// OCENJEVANJE KONICE PUŠČICE
-// ======================================
+// ==========================================
+// OCENA KONICE PUSCICE
+// ==========================================
 
-function estimateSmartTip(points) {
+function estimateSmartTip(candidate) {
 
-    let cx = 0;
-    let cy = 0;
+    const points = candidate.points;
+
+    if (points.length < 2) return null;
+
+    let mx = 0;
+    let my = 0;
 
     for (const p of points) {
-        cx += p.x;
-        cy += p.y;
+
+        mx += p.x;
+        my += p.y;
     }
 
-    cx /= points.length;
-    cy /= points.length;
+    mx /= points.length;
+    my /= points.length;
 
     let xx = 0;
     let yy = 0;
@@ -361,380 +834,614 @@ function estimateSmartTip(points) {
 
     for (const p of points) {
 
-        const dx = p.x - cx;
-        const dy = p.y - cy;
+        const dx = p.x - mx;
+        const dy = p.y - my;
 
         xx += dx * dx;
         yy += dy * dy;
         xy += dx * dy;
     }
 
-    const angle =
-        0.5 * Math.atan2(
-            2 * xy,
-            xx - yy
-        );
+    const angle = 0.5 * Math.atan2(
+
+        2 * xy,
+
+        xx - yy
+    );
 
     const ux = Math.cos(angle);
     const uy = Math.sin(angle);
 
-    let minimum = Infinity;
-    let maximum = -Infinity;
+    let min = Infinity;
+    let max = -Infinity;
 
-    const projected = [];
+    const projections = points.map(p => {
 
-    for (const p of points) {
-
-        const dx = p.x - cx;
-        const dy = p.y - cy;
+        const dx = p.x - mx;
+        const dy = p.y - my;
 
         const t = dx * ux + dy * uy;
 
-        const side =
-            -dx * uy + dy * ux;
+        const side = -dx * uy + dy * ux;
 
-        projected.push({
-            t,
-            side
-        });
+        min = Math.min(min, t);
+        max = Math.max(max, t);
 
-        minimum = Math.min(minimum, t);
-        maximum = Math.max(maximum, t);
+        return { t, side };
+    });
+
+    const length = max - min;
+
+    if (length < 6) return null;
+
+    function endWidth(atStart) {
+
+        const selected = projections.filter(
+
+            p => atStart
+
+                ? p.t <= min + length * 0.22
+
+                : p.t >= max - length * 0.22
+        );
+
+        if (!selected.length) return 0;
+
+        const values = selected.map(
+
+            p => p.side
+        );
+
+        return Math.max(...values) -
+
+            Math.min(...values);
     }
 
-    const length = maximum - minimum;
+    const widthA = endWidth(true);
+    const widthB = endWidth(false);
 
-    if (length < 5) return null;
+    const a = {
 
-    const zone = length * 0.25;
+        x: mx + ux * min,
 
-    const first = projected.filter(
-        p => p.t <= minimum + zone
-    );
+        y: my + uy * min
+    };
 
-    const last = projected.filter(
-        p => p.t >= maximum - zone
-    );
+    const b = {
 
-    function width(group) {
+        x: mx + ux * max,
 
-        if (!group.length) return Infinity;
+        y: my + uy * max
+    };
 
-        let low = Infinity;
-        let high = -Infinity;
+    // Ozji konec je kandidat za konico.
 
-        for (const p of group) {
+    const tip = widthA <= widthB ? a : b;
 
-            low = Math.min(low, p.side);
-            high = Math.max(high, p.side);
-        }
+    const other = widthA <= widthB ? b : a;
 
-        return high - low;
-    }
+    const confidence =
 
-    // Ožji konec je kandidat za konico.
-    // Rezultat je ocena, ne zagotovljen zadetek.
+        Math.abs(widthA - widthB) /
 
-    const firstIsTip =
-        width(first) <= width(last);
-
-    const endpoint = firstIsTip
-        ? minimum
-        : maximum;
-
-    const endPoints = projected.filter(
-        p => Math.abs(p.t - endpoint) <= 2
-    );
-
-    let sideAverage = 0;
-
-    for (const p of endPoints) {
-        sideAverage += p.side;
-    }
-
-    sideAverage /= Math.max(
-        1,
-        endPoints.length
-    );
+        Math.max(1, widthA, widthB);
 
     return {
 
-        x: cx + endpoint * ux -
-            sideAverage * uy,
-
-        y: cy + endpoint * uy +
-            sideAverage * ux
-    };
-}
-
-
-// ======================================
-// GLAVNA ZANKA
-// ======================================
-
-function smartDetectionLoop() {
-
-    if (!smartRunning || smartPending) {
-        return;
-    }
-
-    const current = getSmartFrame();
-
-    if (!current) {
-
-        stopSmartDetection();
-
-        smartStatus.textContent =
-            "Kamera ni na voljo ali se je " +
-            "spremenila njena ločljivost.";
-
-        return;
-    }
-
-    const movement = compareSmartFrames(
-        smartPreviousFrame,
-        current,
-        25
-    );
-
-    smartPreviousFrame = current;
-
-    if (movement.ratio > 0.002) {
-
-        smartStableFrames = 0;
-
-        smartStatus.textContent =
-            "Gibanje zaznano. Čakam na mirno sliko.";
-
-        return;
-    }
-
-    smartStableFrames++;
-
-    if (
-        smartStableFrames <
-        SMART_STABLE_FRAMES
-    ) return;
-
-    smartStableFrames = 0;
-
-    const threshold = Number(
-        document.getElementById(
-            "smartSensitivity"
-        ).value
-    );
-
-    const changes = compareSmartFrames(
-        smartReference,
-        current,
-        threshold
-    );
-
-    if (
-        changes.count < SMART_MIN_PIXELS
-    ) {
-        return;
-    }
-
-    if (
-        changes.ratio > SMART_MAX_CHANGE
-    ) {
-
-        smartStatus.textContent =
-            "Prevelika sprememba slike. " +
-            "Preveri telefon in osvetlitev.";
-
-        return;
-    }
-
-    const emptyDifference = compareSmartFrames(
-        smartEmptyReference,
-        current,
-        threshold
-    );
-
-    const previousDifference = compareSmartFrames(
-        smartEmptyReference,
-        smartReference,
-        threshold
-    );
-
-    // Odstranitve puščic ne štejemo kot met.
-
-    if (
-        previousDifference.count >
-            SMART_MIN_PIXELS &&
-        emptyDifference.count <
-            previousDifference.count * 0.7
-    ) {
-
-        smartStatus.textContent =
-            "Možna odstranitev puščic. " +
-            "Ko je tarča prazna, jo ponovno zajemi.";
-
-        return;
-    }
-
-    const components = findSmartComponents(
-        changes.mask,
-        current.width,
-        current.height
-    );
-
-    if (!components.length) return;
-
-    const points = components[0];
-
-    const tip = estimateSmartTip(points);
-
-    if (!tip) return;
-
-    smartPending = {
-
-        frame: current,
-
-        points: points,
-
         x: tip.x,
+
         y: tip.y,
 
-        score: null
+        other,
+
+        confidence
     };
-
-    updateSmartScore();
-    drawSmartHit();
 }
 
 
-// ======================================
-// IZRAČUN ZADETEGA POLJA
-// ======================================
-
-function updateSmartScore() {
-
-    if (!smartPending) return;
-
-    const x =
-        smartPending.x * smartScaleX;
-
-    const y =
-        smartPending.y * smartScaleY;
-
-    try {
-
-        smartPending.score =
-            scoreFromPosition(x, y);
-
-    } catch (error) {
-
-        smartPending.score = null;
-
-        console.error(error);
-    }
-
-    const result = smartPending.score;
-
-    if (
-        !result ||
-        !Number.isFinite(result.number) ||
-        !Number.isFinite(result.multiplier)
-    ) {
-
-        smartScore.textContent = "–";
-
-        smartStatus.textContent =
-            "Rezultata ni mogoče izračunati. " +
-            "Preveri kalibracijo.";
-
-        return;
-    }
-
-    const total =
-        result.number * result.multiplier;
-
-    smartScore.textContent =
-        total + " točk";
-
-    smartStatus.textContent =
-        "Možen zadetek. Preveri položaj " +
-        "konice in potrdi rezultat.";
-}
-
-
-// ======================================
-// PRIKAZ ZAZNANE PUŠČICE
-// ======================================
+// ==========================================
+// RISANJE ZADETKA
+// ==========================================
 
 function drawSmartHit() {
 
     if (!smartPending) return;
 
     smartContext.putImageData(
+
         smartPending.frame,
-        0,
-        0
+
+        0, 0
     );
 
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
+    const p = smartPending.tip;
 
-    for (const p of smartPending.points) {
+    if (p.other) {
 
-        minX = Math.min(minX, p.x);
-        minY = Math.min(minY, p.y);
+        smartContext.beginPath();
 
-        maxX = Math.max(maxX, p.x);
-        maxY = Math.max(maxY, p.y);
+        smartContext.moveTo(p.x, p.y);
+
+        smartContext.lineTo(
+
+            p.other.x,
+
+            p.other.y
+        );
+
+        smartContext.strokeStyle =
+            "#38bdf8";
+
+        smartContext.lineWidth = 2;
+
+        smartContext.stroke();
     }
-
-    smartContext.strokeStyle = "#22c55e";
-    smartContext.lineWidth = 2;
-
-    smartContext.strokeRect(
-        minX - 4,
-        minY - 4,
-        maxX - minX + 8,
-        maxY - minY + 8
-    );
-
-    const x = smartPending.x;
-    const y = smartPending.y;
-
-    smartContext.beginPath();
-
-    smartContext.moveTo(x - 15, y);
-    smartContext.lineTo(x + 15, y);
-
-    smartContext.moveTo(x, y - 15);
-    smartContext.lineTo(x, y + 15);
-
-    smartContext.strokeStyle = "#38bdf8";
-    smartContext.lineWidth = 2;
-
-    smartContext.stroke();
 
     smartContext.beginPath();
 
     smartContext.arc(
-        x, y, 5,
+
+        p.x, p.y, 7,
+
         0, Math.PI * 2
     );
 
-    smartContext.strokeStyle = "#ffffff";
+    smartContext.strokeStyle =
+        "#22ff66";
+
+    smartContext.lineWidth = 3;
 
     smartContext.stroke();
+
+    smartScore.textContent =
+
+        smartPending.score.label +
+
+        " = " +
+
+        smartPending.score.value;
 }
 
 
-// ======================================
-// ROČNI POPRAVEK KONICE
-// ======================================
+// ==========================================
+// GLAVNA ZANKA
+// ==========================================
+
+function smartDetectionLoop() {
+
+    if (!smartRunning || smartBusy) return;
+
+    if (!smartSessionValid()) {
+
+        stopSmartDetection();
+
+        smartStatus.textContent =
+            "Kamera ali kalibracija spremenjena.";
+
+        return;
+    }
+
+    if (smartPending) return;
+
+    smartBusy = true;
+
+    try {
+
+        const frame = getSmartFrame();
+
+        if (!frame) return;
+
+        smartContext.putImageData(frame, 0, 0);
+
+        const threshold =
+            getSmartThreshold();
+
+        const motion = compareSmartFrames(
+
+            smartPreviousFrame,
+
+            frame,
+
+            threshold
+        );
+
+        smartPreviousFrame = frame;
+
+        const result = compareSmartFrames(
+
+            smartReference,
+
+            frame,
+
+            threshold
+        );
+
+        writeDartDebug(
+
+            "Analiza: " +
+
+            frame.width + " x " +
+
+            frame.height + "\n" +
+
+            "Prag: " + threshold + "\n" +
+
+            "Spremenjeni piksli: " +
+
+            result.changed + "\n" +
+
+            "Sprememba slike: " +
+
+            (result.ratio * 100).toFixed(3) +
+
+            " %\n" +
+
+            "Gibanje: " +
+
+            motion.changed + "\n" +
+
+            "Kandidati: " +
+
+            result.candidates.length + "\n" +
+
+            "Potrjeni meti: " +
+
+            smartAccepted + "\n" +
+
+            "Stabilnost: " +
+
+            smartStableFrames + "/3"
+        );
+
+        // Preverjanje odstranitve puscic.
+
+        if (smartAccepted > 0) {
+
+            const empty = compareSmartFrames(
+
+                smartEmptyReference,
+
+                frame,
+
+                threshold
+            );
+
+            if (
+
+                empty.changed < Math.max(
+
+                    20,
+
+                    frame.width * frame.height *
+                    0.00008
+                ) &&
+
+                motion.changed < 25
+
+            ) {
+
+                smartStableFrames++;
+
+                if (smartStableFrames >= 3) {
+
+                    smartReference = frame;
+
+                    smartAccepted = 0;
+
+                    smartWaitingClear = false;
+
+                    smartStableFrames = 0;
+
+                    smartCandidate = null;
+
+                    smartStatus.textContent =
+                        "Tarca prazna. Pripravljen.";
+                }
+
+                return;
+            }
+        }
+
+        if (smartWaitingClear) {
+
+            smartStatus.textContent =
+                "Odstrani vse puscice.";
+
+            return;
+        }
+
+        if (gameOver || bust || darts.length >= 3) {
+
+            smartWaitingClear = true;
+
+            return;
+        }
+
+        // Zavrnitev vecjih premikov in rok.
+
+        if (
+
+            result.ratio > 0.06 ||
+
+            motion.ratio > 0.0015
+
+        ) {
+
+            smartStableFrames = 0;
+
+            smartCandidate = null;
+
+            smartStatus.textContent =
+                "Gibanje. Cakam na mirno sliko.";
+
+            return;
+        }
+
+        if (
+
+            result.changed < 12 ||
+
+            !result.candidates.length
+
+        ) {
+
+            smartStableFrames = 0;
+
+            smartCandidate = null;
+
+            smartStatus.textContent =
+                "Cakam na novo puscico.";
+
+            return;
+        }
+
+        const candidate =
+            result.candidates[0];
+
+        const tip =
+            estimateSmartTip(candidate);
+
+        if (!tip) return;
+
+        if (
+
+            smartCandidate &&
+
+            Math.hypot(
+
+                smartCandidate.x - tip.x,
+
+                smartCandidate.y - tip.y
+
+            ) <= 5
+
+        ) {
+
+            smartStableFrames++;
+
+        } else {
+
+            smartStableFrames = 1;
+        }
+
+        smartCandidate = tip;
+
+        if (
+
+            smartStableFrames <
+            SMART_STABLE_FRAMES
+
+        ) {
+
+            smartStatus.textContent =
+                "Preverjam stabilnost zadetka.";
+
+            return;
+        }
+
+        const original = smartToOriginal(
+
+            tip.x,
+
+            tip.y
+        );
+
+        const score = scoreFromPosition(
+
+            original.x,
+
+            original.y
+        );
+
+        if (!score) return;
+
+        smartPending = {
+
+            tip,
+
+            score,
+
+            frame,
+
+            player: currentPlayer,
+
+            turnLength: darts.length
+        };
+
+        drawSmartHit();
+
+        smartStatus.textContent =
+            "Zadetek zaznan. Preveri konico.";
+
+        // Samodejno potrjevanje je izbirno.
+        // Ocena konice ni zagotovilo pravilnosti.
+
+        const autoConfirm =
+            document.getElementById(
+                "dartAutoConfirm"
+            );
+
+        if (
+
+            autoConfirm?.checked &&
+
+            tip.confidence >= 0.55 &&
+
+            score.number !== 0
+
+        ) {
+
+            confirmSmartHit();
+        }
+
+    } catch (error) {
+
+        stopSmartDetection();
+
+        smartStatus.textContent =
+            "Napaka: " + error.message;
+
+        writeDartDebug(
+
+            String(error.stack || error)
+        );
+
+        console.error(error);
+
+    } finally {
+
+        smartBusy = false;
+    }
+}
+
+
+// ==========================================
+// POTRDITEV ZADETKA
+// ==========================================
+
+function confirmSmartHit() {
+
+    if (!smartPending) {
+
+        smartStatus.textContent =
+            "Ni zadetka za potrditev.";
+
+        return;
+    }
+
+    if (
+
+        !smartSessionValid() ||
+
+        gameOver ||
+
+        bust ||
+
+        darts.length >= 3 ||
+
+        currentPlayer !== smartPending.player ||
+
+        darts.length !== smartPending.turnLength
+
+    ) {
+
+        smartPending = null;
+
+        smartStatus.textContent =
+            "Stanje igre spremenjeno.";
+
+        return;
+    }
+
+    const hit = smartPending;
+
+    addDart(
+
+        hit.score.number,
+
+        hit.score.multiplier
+    );
+
+    // Nova referenca vsebuje potrjeno puscico.
+    // Naslednjic iscemo samo novo puscico.
+
+    smartReference = hit.frame;
+
+    smartPreviousFrame = hit.frame;
+
+    smartAccepted++;
+
+    smartPending = null;
+
+    smartCandidate = null;
+
+    smartStableFrames = 0;
+
+    smartScore.textContent =
+
+        hit.score.label +
+
+        " = " +
+
+        hit.score.value;
+
+    if (
+
+        smartAccepted >= 3 ||
+
+        darts.length >= 3 ||
+
+        bust ||
+
+        gameOver
+
+    ) {
+
+        smartWaitingClear = true;
+
+        smartStatus.textContent =
+            "Serija koncana. Odstrani puscice.";
+
+    } else {
+
+        smartStatus.textContent =
+            "Zadetek dodan. Vrzi naslednjo.";
+    }
+}
+
+
+// ==========================================
+// ZAVRNITEV ZAZNAVE
+// ==========================================
+
+function rejectSmartHit() {
+
+    if (!smartPending) return;
+
+    smartPending = null;
+
+    smartCandidate = null;
+
+    smartStableFrames = 0;
+
+    smartScore.textContent = "–";
+
+    smartStatus.textContent =
+        "Zaznava zavrnjena. Odstrani " +
+
+        "nepotrjeno puscico in ponovi met.";
+}
+
+
+// ==========================================
+// ROCNI POPRAVEK KONICE
+// ==========================================
 
 smartCanvas.addEventListener(
+
     "pointerdown",
-    function(event) {
+
+    function (event) {
 
         if (!smartPending) return;
 
@@ -743,159 +1450,141 @@ smartCanvas.addEventListener(
         const rect =
             smartCanvas.getBoundingClientRect();
 
-        smartPending.x = Math.max(
-            0,
-            Math.min(
-                smartCanvas.width - 1,
-                (event.clientX - rect.left) *
-                smartCanvas.width / rect.width
-            )
+        const x =
+
+            (event.clientX - rect.left) *
+
+            smartCanvas.width / rect.width;
+
+        const y =
+
+            (event.clientY - rect.top) *
+
+            smartCanvas.height / rect.height;
+
+        const original =
+            smartToOriginal(x, y);
+
+        const score = scoreFromPosition(
+
+            original.x,
+
+            original.y
         );
 
-        smartPending.y = Math.max(
-            0,
-            Math.min(
-                smartCanvas.height - 1,
-                (event.clientY - rect.top) *
-                smartCanvas.height / rect.height
-            )
-        );
+        if (!score) return;
 
-        updateSmartScore();
+        smartPending.tip = {
+
+            x,
+
+            y,
+
+            confidence: 1
+        };
+
+        smartPending.score = score;
+
         drawSmartHit();
+
+        smartStatus.textContent =
+            "Konica popravljena. Potrdi zadetek.";
     }
 );
 
 
-// ======================================
-// POTRDITEV ZADETKA
-// ======================================
-
-function confirmSmartHit() {
-
-    if (
-        !smartRunning ||
-        !smartPending ||
-        !smartPending.score
-    ) return;
-
-    const result = smartPending.score;
-
-    if (
-        !Number.isFinite(result.number) ||
-        !Number.isFinite(result.multiplier)
-    ) return;
-
-    try {
-
-        addDart(
-            result.number,
-            result.multiplier
-        );
-
-    } catch (error) {
-
-        smartStatus.textContent =
-            "Napaka pri vpisu rezultata.";
-
-        console.error(error);
-
-        return;
-    }
-
-    // Nova referenca vsebuje potrjeno puščico.
-    // Naslednja zaznava išče samo novo spremembo.
-
-    smartReference = smartPending.frame;
-    smartPreviousFrame = smartPending.frame;
-
-    smartPending = null;
-    smartStableFrames = 0;
-
-    smartContext.putImageData(
-        smartReference,
-        0,
-        0
-    );
-
-    smartStatus.textContent =
-        "Zadetek potrjen. Čakam na naslednji met.";
-}
-
-
-// ======================================
-// ZAVRNITEV ZAZNAVE
-// ======================================
-
-function rejectSmartHit() {
-
-    if (!smartPending) return;
-
-    smartPending = null;
-    smartStableFrames = 0;
-
-    // Ustavimo zaznavanje, da iste napake
-    // ne bi takoj zaznali še enkrat.
-
-    stopSmartDetection();
-
-    smartScore.textContent = "–";
-
-    smartStatus.textContent =
-        "Zaznava zavrnjena. Izprazni tarčo " +
-        "in ponovno zaženi zaznavanje.";
-}
-
-
-// ======================================
-// PONOVNI ZAJEM PRAZNE TARČE
-// ======================================
+// ==========================================
+// PONOVNI ZAJEM PRAZNE TARCE
+// ==========================================
 
 function resetSmartReference() {
 
-    if (!smartRunning) {
+    const wasRunning = smartRunning;
 
-        startSmartDetection();
+    if (!window.confirm(
+
+        "Ali so vse puscice odstranjene?"
+
+    )) {
         return;
     }
 
-    if (
-        !window.confirm(
-            "Ali so vse puščice odstranjene?"
-        )
-    ) return;
+    if (!captureSmartEmpty()) return;
 
-    const frame = getSmartFrame();
+    if (wasRunning) {
 
-    if (!frame) return;
+        smartRunning = true;
 
-    smartReference = frame;
-    smartEmptyReference = frame;
-    smartPreviousFrame = frame;
+        smartTimer = setInterval(
 
-    smartPending = null;
-    smartStableFrames = 0;
+            smartDetectionLoop,
 
-    smartScore.textContent = "–";
+            SMART_INTERVAL
+        );
 
-    smartContext.putImageData(
-        frame,
-        0,
-        0
-    );
-
-    smartStatus.textContent =
-        "Prazna tarča zajeta. Pripravljeno.";
+        smartStatus.textContent =
+            "Tarca prazna. Vrzi puscico.";
+    }
 }
 
 
-// ======================================
-// USTAVITEV OB DRUGIH FUNKCIJAH
-// ======================================
+// ==========================================
+// ZDRUZLJIVOST Z GUMBI
+// ==========================================
+
+function resetSmartDetection() {
+
+    resetSmartReference();
+}
+
+function recaptureSmartReference() {
+
+    resetSmartReference();
+}
+
+
+// ==========================================
+// USTAVITEV OB SPREMEMBAH
+// ==========================================
+
+boardProfile.addEventListener(
+
+    "change",
+
+    stopSmartDetection
+);
+
+smartVideo.addEventListener(
+
+    "resize",
+
+    function () {
+
+        if (smartRunning) {
+
+            stopSmartDetection();
+        }
+    }
+);
 
 document.addEventListener(
+
+    "visibilitychange",
+
+    function () {
+
+        if (document.hidden && smartRunning) {
+
+            stopSmartDetection();
+        }
+    }
+);
+
+document.addEventListener(
+
     "click",
-    function(event) {
+
+    function (event) {
 
         if (!smartRunning) return;
 
@@ -905,46 +1594,37 @@ document.addEventListener(
         if (!button) return;
 
         const action =
+
             button.getAttribute("onclick") || "";
 
-        const stopActions = [
+        const actions = [
 
             "stopCamera()",
-            "startCamera()",
-            "startCalibration()",
-            "resetCalibration()",
-            "loadCalibration()",
-            "startScoreTest()",
-            "captureReference()",
-            "detectChanges()",
-            "newGame()",
-            "undo()"
 
+            "startCalibration()",
+
+            "resetCalibration()",
+
+            "loadCalibration()",
+
+            "startScoreTest()",
+
+            "startAutoScan()",
+
+            "startLiveScan()",
+
+            "newGame()",
+
+            "undo()",
+
+            "nextPlayer()"
         ];
 
-        if (
-            stopActions.includes(action.trim())
-        ) {
+        if (actions.includes(action.trim())) {
+
             stopSmartDetection();
         }
     },
+
     true
-);
-
-if (typeof boardProfile !== "undefined") {
-
-    boardProfile.addEventListener(
-        "change",
-        stopSmartDetection
-    );
-}
-
-document.addEventListener(
-    "visibilitychange",
-    function() {
-
-        if (document.hidden && smartRunning) {
-            stopSmartDetection();
-        }
-    }
 );
