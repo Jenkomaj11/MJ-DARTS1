@@ -18,6 +18,18 @@ function captureReference() {
         return;
     }
 
+    if (!calibrationMatrix) {
+
+        detectionStatus.textContent =
+            "Najprej kalibriraj tarco.";
+
+        return;
+    }
+
+    calibrationMode = false;
+    scoreTestMode = false;
+    pendingScore = null;
+
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
 
@@ -31,9 +43,10 @@ function captureReference() {
     );
 
     canvas.style.display = "none";
+    video.style.display = "block";
 
     detectionStatus.textContent =
-        "Prazna tarča uspešno zajeta.";
+        "Prazna tarca uspesno zajeta.";
 }
 
 function detectChanges() {
@@ -46,26 +59,34 @@ function detectChanges() {
         return;
     }
 
-    if (!referenceImage) {
+    if (!referenceImage || !calibrationMatrix) {
 
         detectionStatus.textContent =
-            "Najprej zajemi prazno tarčo.";
+            "Kalibriraj in zajemi prazno tarco.";
 
         return;
     }
 
     if (
-        canvas.width !== video.videoWidth ||
-        canvas.height !== video.videoHeight
+        referenceImage.width !== video.videoWidth ||
+        referenceImage.height !== video.videoHeight
     ) {
 
         referenceImage = null;
+        calibrationMatrix = null;
 
         detectionStatus.textContent =
-            "Ponovno zajemi prazno tarčo.";
+            "Ponovno kalibriraj tarco.";
 
         return;
     }
+
+    calibrationMode = false;
+    scoreTestMode = false;
+    pendingScore = null;
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
 
     context.drawImage(
         video, 0, 0,
@@ -77,49 +98,90 @@ function detectChanges() {
     );
 
     let changedPixels = 0;
+    let boardPixels = 0;
 
-    for (
-        let i = 0;
-        i < currentImage.data.length;
-        i += 4
-    ) {
+    const width = canvas.width;
+    const height = canvas.height;
 
-        const difference = (
-            Math.abs(
-                currentImage.data[i] -
-                referenceImage.data[i]
-            ) +
-            Math.abs(
-                currentImage.data[i + 1] -
-                referenceImage.data[i + 1]
-            ) +
-            Math.abs(
-                currentImage.data[i + 2] -
-                referenceImage.data[i + 2]
-            )
-        ) / 3;
+    for (let y = 0; y < height; y++) {
 
-        if (difference > 45) {
+        for (let x = 0; x < width; x++) {
 
-            changedPixels++;
+            const position = transformPoint(x, y);
 
-            currentImage.data[i] = 0;
-            currentImage.data[i + 1] = 255;
-            currentImage.data[i + 2] = 0;
+            if (!position) continue;
+
+            const radius = Math.hypot(
+                position.x, position.y
+            );
+
+            if (radius > 170) continue;
+
+            boardPixels++;
+
+            const i = (y * width + x) * 4;
+
+            const difference = (
+                Math.abs(
+                    currentImage.data[i] -
+                    referenceImage.data[i]
+                ) +
+                Math.abs(
+                    currentImage.data[i + 1] -
+                    referenceImage.data[i + 1]
+                ) +
+                Math.abs(
+                    currentImage.data[i + 2] -
+                    referenceImage.data[i + 2]
+                )
+            ) / 3;
+
+            if (difference > 45) {
+
+                changedPixels++;
+
+                currentImage.data[i] = 0;
+                currentImage.data[i + 1] = 255;
+                currentImage.data[i + 2] = 0;
+            }
         }
     }
+
+    if (boardPixels === 0) {
+
+        detectionStatus.textContent =
+            "Napacna kalibracija.";
+
+        return;
+    }
+
+    const percentage =
+        changedPixels / boardPixels * 100;
 
     context.putImageData(currentImage, 0, 0);
 
     canvas.style.display = "block";
+    video.style.display = "none";
 
-    const percentage = (
-        changedPixels /
-        (canvas.width * canvas.height) * 100
-    ).toFixed(2);
+    if (percentage > 8) {
+
+        detectionStatus.textContent =
+            "OPOZORILO: Mozni premik kamere ali sprememba svetlobe. " +
+            percentage.toFixed(2) + " %";
+
+        return;
+    }
+
+    if (percentage < 0.05) {
+
+        detectionStatus.textContent =
+            "Ni dovolj zaznanih sprememb.";
+
+        return;
+    }
 
     detectionStatus.textContent =
-        "Spremenjenih pikslov: " +
-        changedPixels +
-        " (" + percentage + " %)";
+        "Zaznana sprememba: " +
+        changedPixels + " pikslov (" +
+        percentage.toFixed(2) + " %).";
 }

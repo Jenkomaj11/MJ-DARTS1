@@ -111,6 +111,51 @@
         </button>
     </div>
 
+<div class="calibration-panel">
+
+    <h2>🎯 Kalibracija tarče</h2>
+
+    <select id="boardProfile">
+        <option value="electronic">
+            Stara elektronska tarča
+        </option>
+        <option value="classic">
+            Nova klasična tarča
+        </option>
+    </select>
+
+    <div class="calibration-buttons">
+
+        <button onclick="startCalibration()">
+            Začni kalibracijo
+        </button>
+
+        <button onclick="loadCalibration()">
+            Naloži kalibracijo
+        </button>
+
+        <button onclick="resetCalibration()">
+            Ponastavi
+        </button>
+
+        <button onclick="startScoreTest()">
+            Testiraj točke
+        </button>
+
+    </div>
+
+    <p id="calibrationStatus">
+        Tarča še ni kalibrirana.
+    </p>
+
+    <div id="detectedScore">–</div>
+
+    <button onclick="confirmDetectedScore()">
+        Potrdi zadetek
+    </button>
+
+</div>
+
     <p id="detectionStatus">
         Čakanje na kamero ...
     </p>
@@ -127,5 +172,6 @@
 <script src="script.js"></script>
 <script src="camera.js"></script>
 <script src="detection.js"></script>
+<script src="calibration.js"></script>
 </body>
 </html>

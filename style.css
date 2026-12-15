@@ -245,3 +245,57 @@ footer {
     font-size: 14px;
     padding: 10px;
 }
+
+.calibration-panel {
+    margin-top: 20px;
+    padding: 15px;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    background: #090e17;
+}
+
+.calibration-panel h2 {
+    color: #38bdf8;
+    font-size: 20px;
+}
+
+#boardProfile {
+    width: 100%;
+    margin-bottom: 12px;
+}
+
+.calibration-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.calibration-buttons button:first-child {
+    background: #0369a1;
+}
+
+#calibrationStatus {
+    color: #38bdf8;
+    text-align: center;
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 45px;
+}
+
+#detectedScore {
+    text-align: center;
+    font-size: 52px;
+    font-weight: bold;
+    color: #22c55e;
+    padding: 15px;
+}
+
+.calibration-panel > button {
+    width: 100%;
+    background: #15803d;
+}
+
+#cameraCanvas {
+    touch-action: none;
+    cursor: crosshair;
+}
