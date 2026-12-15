@@ -144,6 +144,77 @@
 
     </div>
 
+<div id="autoScanPanel">
+
+    <h2>🎯 Auto Board Scan</h2>
+
+    <p id="opencvStatus">
+        OpenCV se še ni naložil.
+    </p>
+
+    <p id="autoScanStatus">
+        Tarča še ni skenirana.
+    </p>
+
+    <canvas id="autoScanCanvas" hidden></canvas>
+
+    <button onclick="startAutoScan()">
+        🔍 SKENIRAJ TARČO
+    </button>
+
+    <div id="autoScanControls" hidden>
+
+        <p>Poravnaj mrežo s številko 20.</p>
+
+        <div class="scan-buttons">
+
+            <button onclick="rotateAutoScan(-1)">
+                ↶ -1°
+            </button>
+
+            <button onclick="rotateAutoScan(1)">
+                ↷ +1°
+            </button>
+
+            <button onclick="resizeAutoScan(-1)">
+                Zmanjšaj
+            </button>
+
+            <button onclick="resizeAutoScan(1)">
+                Povečaj
+            </button>
+
+            <button onclick="moveAutoScan(-1,0)">
+                ←
+            </button>
+
+            <button onclick="moveAutoScan(1,0)">
+                →
+            </button>
+
+            <button onclick="moveAutoScan(0,-1)">
+                ↑
+            </button>
+
+            <button onclick="moveAutoScan(0,1)">
+                ↓
+            </button>
+
+        </div>
+
+        <button id="autoScanConfirm"
+                onclick="confirmAutoScan()">
+            POTRDI KALIBRACIJO
+        </button>
+
+        <button onclick="cancelAutoScan()">
+            Prekliči skeniranje
+        </button>
+
+    </div>
+
+</div>
+
 <div id="precisionPanel" hidden>
 
     <h3>Precision Calibration</h3>
@@ -312,7 +383,7 @@
 
     <footer>
         <p>🔴 Kamera še ni povezana</p>
-        <p>MJ Darts | Version 1.0</p>
+        <p>MJ Darts | Version 4.1</p>
     </footer>
 
 </main>
@@ -323,5 +394,7 @@
 <script src="calibration.js"></script>
 <script src="precision.js"></script>
 <script src="smartDetection.js"></script>
+<script src="autoScan.js"></script>
+<script async src="https://docs.opencv.org/4.10.0/opencv.js"></script>
 </body>
 </html>

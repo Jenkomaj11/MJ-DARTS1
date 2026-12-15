@@ -504,3 +504,87 @@ footer {
     margin-top: 15px;
     text-align: center;
 }
+
+/* MJ DARTS V4.1 AUTO SCAN */
+
+#autoScanPanel {
+    margin-top: 20px;
+    padding: 15px;
+    background: #111827;
+    border: 1px solid #38bdf8;
+    border-radius: 12px;
+}
+
+#autoScanPanel h2 {
+    color: #38bdf8;
+    text-align: center;
+}
+
+#opencvStatus {
+    color: #94a3b8;
+    font-size: 13px;
+    text-align: center;
+}
+
+#autoScanStatus {
+    color: #38bdf8;
+    text-align: center;
+    line-height: 1.5;
+    min-height: 40px;
+}
+
+#autoScanCanvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: black;
+}
+
+#autoScanCanvas[hidden],
+#autoScanControls[hidden] {
+    display: none !important;
+}
+
+#autoScanPanel > button {
+    width: 100%;
+    margin-top: 12px;
+    padding: 16px;
+    background: #0369a1;
+    color: white;
+    font-weight: bold;
+    border-radius: 10px;
+}
+
+#autoScanControls {
+    margin-top: 15px;
+    text-align: center;
+}
+
+.scan-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.scan-buttons button {
+    background: #334155;
+    color: white;
+    padding: 12px;
+    border-radius: 8px;
+    min-height: 45px;
+}
+
+#autoScanControls > button {
+    width: 100%;
+    margin-top: 8px;
+    padding: 14px;
+}
+
+#autoScanConfirm {
+    background: #15803d;
+    color: white;
+    font-weight: bold;
+}
