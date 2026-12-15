@@ -208,13 +208,12 @@
 
 </div>
 
-
 <div id="autoScanPanel">
 
-    <h2>🎯 Auto Board Scan</h2>
+    <h2>🎯 Advanced Auto Scan</h2>
 
     <p id="opencvStatus">
-        OpenCV se še ni naložil.
+        Nalagam OpenCV...
     </p>
 
     <p id="autoScanStatus">
@@ -223,13 +222,69 @@
 
     <canvas id="autoScanCanvas" hidden></canvas>
 
+    <div id="scanQualityPanel">
+
+        <p>Kakovost zaznave</p>
+
+        <strong id="scanConfidence">0 %</strong>
+
+        <progress
+            id="scanConfidenceBar"
+            value="0"
+            max="100">
+        </progress>
+
+    </div>
+
+    <label>Način zaznavanja</label>
+
+    <select id="scanMethod">
+        <option value="auto">
+            Avtomatsko
+        </option>
+        <option value="electronic">
+            Elektronska tarča
+        </option>
+        <option value="classic">
+            Klasična tarča
+        </option>
+    </select>
+
     <button onclick="startAutoScan()">
         🔍 SKENIRAJ TARČO
     </button>
 
+    <button onclick="startLiveScan()">
+        🟢 LIVE SCAN
+    </button>
+
+    <button onclick="stopLiveScan()">
+        ⏹ USTAVI LIVE SCAN
+    </button>
+
+    <button onclick="toggleScanDebug()">
+        🛠 DEBUG MODE
+    </button>
+
+    <div id="scanDebugPanel" hidden>
+
+        <h3>Diagnostika zaznavanja</h3>
+
+        <canvas id="scanDebugCanvas"></canvas>
+
+        <pre id="scanDebugText">
+            Čakam na skeniranje...
+        </pre>
+
+    </div>
+
     <div id="autoScanControls" hidden>
 
-        <p>Poravnaj mrežo s številko 20.</p>
+        <h3>Prilagoditev mreže</h3>
+
+        <p>
+            Preveri sredino, obroče in številko 20.
+        </p>
 
         <div class="scan-buttons">
 
@@ -269,11 +324,11 @@
 
         <button id="autoScanConfirm"
                 onclick="confirmAutoScan()">
-            POTRDI KALIBRACIJO
+            ✓ POTRDI KALIBRACIJO
         </button>
 
         <button onclick="cancelAutoScan()">
-            Prekliči skeniranje
+            Prekliči
         </button>
 
     </div>
@@ -448,7 +503,7 @@
 
     <footer>
         <p>🔴 Kamera še ni povezana</p>
-        <p>MJ Darts | Version 4.1.3</p>
+        <p>MJ Darts | Version 4.2</p>
     </footer>
 
 </main>
@@ -460,6 +515,6 @@
 <script src="precision.js"></script>
 <script src="smartDetection.js"></script>
 <script src="cameraZoom.js?v=413"></script>
-<script src="autoScan.js?v=413"></script>
+<script src="autoScan.js?v=420"></script>
 </body>
 </html>

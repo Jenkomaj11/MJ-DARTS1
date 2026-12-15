@@ -1,6 +1,7 @@
 
 // ==========================================
-// MJ DARTS V4.1 - AUTO BOARD SCAN
+// MJ DARTS V4.2
+// ADVANCED AUTO SCAN + LIVE + DEBUG
 // ==========================================
 
 const autoScanCanvas =
@@ -18,6 +19,15 @@ const autoScanControls =
 const opencvStatus =
     document.getElementById("opencvStatus");
 
+const scanDebugPanel =
+    document.getElementById("scanDebugPanel");
+
+const scanDebugCanvas =
+    document.getElementById("scanDebugCanvas");
+
+const scanDebugText =
+    document.getElementById("scanDebugText");
+
 const autoScanSource =
     document.createElement("canvas");
 
@@ -29,15 +39,22 @@ const autoScanSourceContext =
 let autoCV = null;
 let autoBoard = null;
 let autoScanActive = false;
+let autoLiveActive = false;
+let autoLiveTimer = null;
+let autoScanBusy = false;
+let autoDebugActive = false;
 
 let autoOriginalWidth = 0;
 let autoOriginalHeight = 0;
 let autoProfile = null;
-
-const AUTO_SCAN_WIDTH = 1920;
-
 let autoCrop = null;
 let autoZoomRevision = 0;
+let autoTrack = null;
+let autoStableCount = 0;
+let autoPreviousBoard = null;
+
+const AUTO_SCAN_WIDTH = 960;
+const AUTO_SCAN_INTERVAL = 1000;
 
 const autoNumbers = [
     20, 1, 18, 4, 13,
@@ -49,10 +66,6 @@ const autoNumbers = [
 
 // ==========================================
 // NALAGANJE OPENCV
-// ==========================================
-
-// ==========================================
-// OPENCV LOADER V4.1.2
 // ==========================================
 
 function loadAutoOpenCV() {
@@ -83,15 +96,27 @@ function loadAutoOpenCV() {
             return;
         }
 
-        if (
-            typeof library.fitEllipse !== "function"
-        ) {
+        const required = [
+            "HoughCircles",
+            "Canny",
+            "fitEllipse",
+            "cvtColor",
+            "findContours"
+        ];
+
+        const missing = required.filter(
+            name =>
+                typeof library[name] !== "function"
+        );
+
+        if (missing.length) {
 
             finished = true;
             clearInterval(timer);
 
             opencvStatus.textContent =
-                "OpenCV naložen, vendar manjka fitEllipse.";
+                "Manjkajo funkcije: " +
+                missing.join(", ");
 
             opencvStatus.style.color =
                 "#ef4444";
@@ -113,7 +138,7 @@ function loadAutoOpenCV() {
 
     window.Module = {
 
-        onRuntimeInitialized: function() {
+        onRuntimeInitialized: function () {
 
             ready(window.cv);
         }
@@ -127,7 +152,7 @@ function loadAutoOpenCV() {
 
     script.async = true;
 
-    script.onload = function() {
+    script.onload = function () {
 
         if (finished) return;
 
@@ -141,17 +166,17 @@ function loadAutoOpenCV() {
             typeof library.then === "function"
         ) {
 
-            library.then(function(module) {
+            library.then(function (module) {
 
                 ready(module);
 
-            }, function(error) {
+            }, function (error) {
 
                 finished = true;
                 clearInterval(timer);
 
                 opencvStatus.textContent =
-                    "Napaka inicializacije: " +
+                    "Napaka OpenCV: " +
                     String(error);
 
                 opencvStatus.style.color =
@@ -161,7 +186,7 @@ function loadAutoOpenCV() {
         } else if (library) {
 
             library.onRuntimeInitialized =
-                function() {
+                function () {
                     ready(library);
                 };
 
@@ -169,13 +194,13 @@ function loadAutoOpenCV() {
         }
     };
 
-    script.onerror = function() {
+    script.onerror = function () {
 
         finished = true;
         clearInterval(timer);
 
         opencvStatus.textContent =
-            "Napaka: OpenCV ni mogoče prenesti.";
+            "OpenCV ni mogoče prenesti.";
 
         opencvStatus.style.color =
             "#ef4444";
@@ -183,7 +208,7 @@ function loadAutoOpenCV() {
 
     const started = Date.now();
 
-    timer = setInterval(function() {
+    timer = setInterval(function () {
 
         if (finished) return;
 
@@ -197,7 +222,7 @@ function loadAutoOpenCV() {
             clearInterval(timer);
 
             opencvStatus.textContent =
-                "OpenCV: čas nalaganja je potekel.";
+                "Čas nalaganja OpenCV je potekel.";
 
             opencvStatus.style.color =
                 "#ef4444";
@@ -210,18 +235,101 @@ function loadAutoOpenCV() {
 
 loadAutoOpenCV();
 
+
 // ==========================================
-// ZAČETEK SKENIRANJA
+// NASTAVITVE TARCE
 // ==========================================
 
-function startAutoScan() {
+function getAdvancedProfile() {
+
+    const selected =
+        document.getElementById(
+            "scanMethod"
+        ).value;
+
+    if (selected !== "auto") {
+        return selected;
+    }
+
+    const value = (
+        boardProfile.value + " " +
+        boardProfile.options[
+            boardProfile.selectedIndex
+        ].text
+    ).toLowerCase();
+
+    if (
+        /electronic|elektron|soft|old|stara/
+            .test(value)
+    ) {
+        return "electronic";
+    }
+
+    return "classic";
+}
+
+
+// ==========================================
+// KAKOVOST ZAZNAVE
+// ==========================================
+
+function updateScanConfidence(value) {
+
+    value = Math.max(
+        0,
+        Math.min(100, Math.round(value))
+    );
+
+    const label =
+        document.getElementById(
+            "scanConfidence"
+        );
+
+    label.textContent = value + " %";
+
+    label.style.color =
+        value >= 70
+            ? "#22c55e"
+            : value >= 45
+                ? "#f59e0b"
+                : "#ef4444";
+
+    document.getElementById(
+        "scanConfidenceBar"
+    ).value = value;
+}
+
+
+// ==========================================
+// DEBUG MODE
+// ==========================================
+
+function toggleScanDebug() {
+
+    autoDebugActive = !autoDebugActive;
+
+    scanDebugPanel.hidden =
+        !autoDebugActive;
+}
+
+function writeScanDebug(message) {
+
+    scanDebugText.textContent = message;
+}
+
+
+// ==========================================
+// PREVERJANJE KAMERE
+// ==========================================
+
+function checkAutoCamera() {
 
     if (!autoCV) {
 
         autoScanStatus.textContent =
-            "Počakaj, da se OpenCV naloži.";
+            "OpenCV še ni pripravljen.";
 
-        return;
+        return false;
     }
 
     if (
@@ -234,55 +342,66 @@ function startAutoScan() {
         autoScanStatus.textContent =
             "Najprej vklopi kamero.";
 
-        return;
+        return false;
     }
 
-    if (
-        typeof stopSmartDetection === "function"
-    ) {
-        stopSmartDetection();
-    }
+    return true;
+}
 
-    if (
-        typeof precisionActive !== "undefined" &&
-        precisionActive
-    ) {
-        cancelPrecision();
-    }
 
-    calibrationMode = false;
-    scoreTestMode = false;
-    pendingScore = null;
+// ==========================================
+// ZAJEM SLIKE IZ KAMERE
+// ==========================================
 
-    autoBoard = null;
-    autoScanActive = false;
+function captureAdvancedFrame() {
 
-    autoScanControls.hidden = true;
-    autoScanCanvas.hidden = true;
+    autoOriginalWidth =
+        video.videoWidth;
 
-    video.style.display = "block";
-    canvas.style.display = "none";
+    autoOriginalHeight =
+        video.videoHeight;
 
-    autoOriginalWidth = video.videoWidth;
-    autoOriginalHeight = video.videoHeight;
+    autoProfile =
+        boardProfile.value;
 
-    autoProfile = boardProfile.value;
+    autoTrack =
+        video.srcObject.getVideoTracks()[0];
 
-    
-autoCrop = getCameraCrop();
+    autoZoomRevision =
+        typeof zoomRevision !== "undefined"
+            ? zoomRevision
+            : 0;
 
-autoZoomRevision = zoomRevision;
+    autoCrop =
+        typeof getCameraCrop === "function"
+            ? getCameraCrop()
+            : {
+                x: 0,
+                y: 0,
+                width: video.videoWidth,
+                height: video.videoHeight
+            };
 
-autoScanSource.width = Math.min(
-    AUTO_SCAN_WIDTH,
-    Math.round(autoCrop.width)
-);
+    const scale = Math.min(
+        1,
+        AUTO_SCAN_WIDTH /
+        Math.max(
+            autoCrop.width,
+            autoCrop.height
+        )
+    );
 
-autoScanSource.height = Math.round(
-    autoScanSource.width *
-    autoCrop.height /
-    autoCrop.width
-);
+    autoScanSource.width =
+        Math.max(
+            1,
+            Math.round(autoCrop.width * scale)
+        );
+
+    autoScanSource.height =
+        Math.max(
+            1,
+            Math.round(autoCrop.height * scale)
+        );
 
     autoScanCanvas.width =
         autoScanSource.width;
@@ -290,96 +409,415 @@ autoScanSource.height = Math.round(
     autoScanCanvas.height =
         autoScanSource.height;
 
- 
-autoScanSourceContext.drawImage(
-    video,
-    autoCrop.x,
-    autoCrop.y,
-    autoCrop.width,
-    autoCrop.height,
-    0,
-    0,
-    autoScanSource.width,
-    autoScanSource.height
-);
+    autoScanSourceContext.drawImage(
+
+        video,
+
+        autoCrop.x,
+        autoCrop.y,
+        autoCrop.width,
+        autoCrop.height,
+
+        0,
+        0,
+        autoScanSource.width,
+        autoScanSource.height
+    );
+}
 
 
-    autoScanStatus.textContent =
-        "Skeniram barve in robove tarče...";
+// ==========================================
+// BRANJE ROBOV IN BARV
+// ==========================================
 
-    requestAnimationFrame(() => {
+function scanPixel(mat, x, y, channel = 0) {
 
-        try {
+    x = Math.round(x);
+    y = Math.round(y);
 
-            autoBoard = findAutoBoard();
+    if (
+        x < 0 ||
+        y < 0 ||
+        x >= mat.cols ||
+        y >= mat.rows
+    ) {
+        return 0;
+    }
 
-            if (!autoBoard) {
+    return mat.data[
+        (y * mat.cols + x) *
+        mat.channels() + channel
+    ];
+}
 
-                autoScanStatus.textContent =
-                    "Tarče nisem zanesljivo našel. " +
-                    "Približaj kamero ali uporabi " +
-                    "ročno kalibracijo.";
+function scanColorPixel(hsv, x, y) {
 
-                return;
+    const hue = scanPixel(hsv, x, y, 0);
+    const sat = scanPixel(hsv, x, y, 1);
+    const val = scanPixel(hsv, x, y, 2);
+
+    if (sat < 35 || val < 22) {
+        return false;
+    }
+
+    const red =
+        hue <= 18 || hue >= 155;
+
+    const green =
+        hue >= 32 && hue <= 100;
+
+    return red || green;
+}
+
+
+// ==========================================
+// PRETVORBA ELIPSE V TOCKE
+// ==========================================
+
+function advancedEllipsePoint(
+    board,
+    radius,
+    angle
+) {
+
+    const x =
+        Math.cos(angle) *
+        board.rx * radius;
+
+    const y =
+        Math.sin(angle) *
+        board.ry * radius;
+
+    return {
+
+        x: board.cx +
+            x * Math.cos(board.angle) -
+            y * Math.sin(board.angle),
+
+        y: board.cy +
+            x * Math.sin(board.angle) +
+            y * Math.cos(board.angle)
+    };
+}
+
+
+// ==========================================
+// PREVERJANJE KROZNIH ROBOV
+// ==========================================
+
+function advancedRingScore(
+    board,
+    edges,
+    radius
+) {
+
+    let hits = 0;
+
+    const samples = 100;
+
+    const tolerance = Math.max(
+        2,
+        Math.min(
+            5,
+            Math.round(board.rx * 0.015)
+        )
+    );
+
+    for (let i = 0; i < samples; i++) {
+
+        const angle =
+            i / samples * Math.PI * 2;
+
+        const p = advancedEllipsePoint(
+            board,
+            radius,
+            angle
+        );
+
+        let found = false;
+
+        for (
+            let d = -tolerance;
+            d <= tolerance;
+            d++
+        ) {
+
+            const offset =
+                d / Math.max(board.rx, 1);
+
+            const q = advancedEllipsePoint(
+                board,
+                radius + offset,
+                angle
+            );
+
+            if (
+                scanPixel(edges, q.x, q.y) > 0
+            ) {
+
+                found = true;
+                break;
             }
-
-            autoScanActive = true;
-
-            autoScanCanvas.hidden = false;
-            autoScanControls.hidden = false;
-
-            video.style.display = "none";
-
-            drawAutoBoard();
-
-            autoScanStatus.textContent =
-                "Tarča najdena. Preveri mrežo " +
-                "in položaj številke 20.";
-
-            autoScanCanvas.scrollIntoView({
-                behavior: "smooth",
-                block: "center"
-            });
-
-        } catch (error) {
-
-            console.error(error);
-
-            cancelAutoScan();
-
-            autoScanStatus.textContent =
-                "Napaka pri skeniranju: " +
-                error.message;
         }
-    });
+
+        if (found) hits++;
+    }
+
+    return hits / samples;
 }
 
 
 // ==========================================
-// MEDIANA
+// PREVERJANJE BARVNIH OBROCEV
 // ==========================================
 
-function autoMedian(values) {
+function advancedColorScore(
+    board,
+    hsv,
+    radius
+) {
 
-    const sorted = values.slice().sort(
-        (a, b) => a - b
-    );
+    let hits = 0;
 
-    const middle = Math.floor(
-        sorted.length / 2
-    );
+    const samples = 100;
 
-    return sorted.length % 2
-        ? sorted[middle]
-        : (
-            sorted[middle - 1] +
-            sorted[middle]
-        ) / 2;
+    for (let i = 0; i < samples; i++) {
+
+        const angle =
+            i / samples * Math.PI * 2;
+
+        const p = advancedEllipsePoint(
+            board,
+            radius,
+            angle
+        );
+
+        if (
+            scanColorPixel(hsv, p.x, p.y)
+        ) {
+            hits++;
+        }
+    }
+
+    return hits / samples;
 }
 
 
 // ==========================================
-// ISKANJE BARVNIH OBROČEV
+// PREVERJANJE IZMENICNIH POLJ
+// ==========================================
+
+function advancedSectorScore(board, gray) {
+
+    let best = 0;
+    let bestAngle = 0;
+
+    for (
+        let offset = 0;
+        offset < 18;
+        offset += 2
+    ) {
+
+        const values = [];
+
+        for (let i = 0; i < 20; i++) {
+
+            const angle =
+                (i * 18 + offset) *
+                Math.PI / 180;
+
+            const p = advancedEllipsePoint(
+                board,
+                0.78,
+                angle
+            );
+
+            values.push(
+                scanPixel(gray, p.x, p.y)
+            );
+        }
+
+        let even = 0;
+        let odd = 0;
+
+        for (let i = 0; i < 20; i++) {
+
+            if (i % 2 === 0) {
+
+                even += values[i];
+
+            } else {
+
+                odd += values[i];
+            }
+        }
+
+        const contrast = Math.abs(
+            even / 10 - odd / 10
+        );
+
+        let consistent = 0;
+
+        const sign =
+            even >= odd ? 1 : -1;
+
+        for (let i = 0; i < 20; i++) {
+
+            const difference =
+                values[i] -
+                values[(i + 1) % 20];
+
+            const expected =
+                i % 2 === 0
+                    ? sign
+                    : -sign;
+
+            if (
+                difference * expected > 8
+            ) {
+                consistent++;
+            }
+        }
+
+        const score =
+            Math.min(1, contrast / 90) *
+            (consistent / 20);
+
+        if (score > best) {
+
+            best = score;
+            bestAngle = offset;
+        }
+    }
+
+    return {
+        score: best,
+        angle: bestAngle
+    };
+}
+
+
+// ==========================================
+// OCENJEVANJE KANDIDATOV
+// ==========================================
+
+function evaluateAdvancedBoard(
+    board,
+    gray,
+    edges,
+    hsv,
+    profile
+) {
+
+    const w = gray.cols;
+    const h = gray.rows;
+
+    const extentX = Math.hypot(
+        board.rx * Math.cos(board.angle),
+        board.ry * Math.sin(board.angle)
+    );
+
+    const extentY = Math.hypot(
+        board.rx * Math.sin(board.angle),
+        board.ry * Math.cos(board.angle)
+    );
+
+    if (
+        board.cx - extentX < 1 ||
+        board.cx + extentX >= w - 1 ||
+        board.cy - extentY < 1 ||
+        board.cy + extentY >= h - 1
+    ) {
+        return null;
+    }
+
+    const ratio =
+        Math.min(board.rx, board.ry) /
+        Math.max(board.rx, board.ry);
+
+    if (ratio < 0.65) {
+        return null;
+    }
+
+    const outer = advancedRingScore(
+        board, edges, 1
+    );
+
+    const inner = Math.max(
+
+        advancedRingScore(
+            board, edges, 0.60
+        ),
+
+        advancedRingScore(
+            board, edges, 0.63
+        ),
+
+        advancedRingScore(
+            board, edges, 0.65
+        )
+    );
+
+    const colors = (
+
+        advancedColorScore(
+            board, hsv, 0.97
+        ) +
+
+        advancedColorScore(
+            board, hsv, 0.61
+        )
+
+    ) / 2;
+
+    const sectors =
+        advancedSectorScore(
+            board, gray
+        );
+
+    const confidence =
+        profile === "electronic"
+
+            ? 100 * (
+                outer * 0.20 +
+                inner * 0.20 +
+                colors * 0.15 +
+                sectors.score * 0.45
+            )
+
+            : 100 * (
+                outer * 0.25 +
+                inner * 0.20 +
+                colors * 0.25 +
+                sectors.score * 0.30
+            );
+
+    return {
+
+        ...board,
+
+        confidence: confidence,
+
+        outerScore: outer,
+        innerScore: inner,
+        colorScore: colors,
+        sectorScore: sectors.score,
+
+        rotation: Math.atan2(
+            -Math.sin(board.angle) /
+            board.rx,
+
+            Math.cos(board.angle) /
+            board.ry
+        ),
+
+        scale: 1
+    };
+}
+
+
+// ==========================================
+// GLAVNI ALGORITEM ZA ISKANJE TARCE
 // ==========================================
 
 function findAutoBoard() {
@@ -388,9 +826,12 @@ function findAutoBoard() {
     const mats = [];
 
     function keep(mat) {
+
         mats.push(mat);
         return mat;
     }
+
+    const started = performance.now();
 
     try {
 
@@ -398,8 +839,17 @@ function findAutoBoard() {
             cv.imread(autoScanSource)
         );
 
+        const gray = keep(new cv.Mat());
+        const blurred = keep(new cv.Mat());
         const rgb = keep(new cv.Mat());
         const hsv = keep(new cv.Mat());
+        const edges = keep(new cv.Mat());
+
+        cv.cvtColor(
+            source,
+            gray,
+            cv.COLOR_RGBA2GRAY
+        );
 
         cv.cvtColor(
             source,
@@ -413,298 +863,359 @@ function findAutoBoard() {
             cv.COLOR_RGB2HSV
         );
 
-        // Rdeča barva: dva intervala HSV
+        cv.GaussianBlur(
+            gray,
+            blurred,
+            new cv.Size(5, 5),
+            0
+        );
 
-        const redLow1 = keep(
-            new cv.Mat(
-                hsv.rows,
-                hsv.cols,
-                hsv.type(),
-                [0, 80, 45, 0]
+        cv.Canny(
+            blurred,
+            edges,
+            35,
+            110
+        );
+
+        const w = gray.cols;
+        const h = gray.rows;
+
+        const shortSide =
+            Math.min(w, h);
+
+        const profile =
+            getAdvancedProfile();
+
+        const candidates = [];
+
+        const circles =
+            keep(new cv.Mat());
+
+        // METODA 1: HOUGH CIRCLES
+
+        cv.HoughCircles(
+
+            blurred,
+
+            circles,
+
+            cv.HOUGH_GRADIENT,
+
+            1.5,
+
+            Math.max(
+                12,
+                shortSide * 0.04
+            ),
+
+            110,
+
+            32,
+
+            Math.round(
+                shortSide * 0.12
+            ),
+
+            Math.round(
+                shortSide * 0.49
             )
         );
 
-        const redHigh1 = keep(
-            new cv.Mat(
-                hsv.rows,
-                hsv.cols,
-                hsv.type(),
-                [12, 255, 255, 0]
-            )
-        );
+        const houghCount =
+            circles.data32F.length / 3;
 
-        const redLow2 = keep(
-            new cv.Mat(
-                hsv.rows,
-                hsv.cols,
-                hsv.type(),
-                [165, 80, 45, 0]
-            )
-        );
+        for (
+            let i = 0;
+            i < Math.min(houghCount, 35);
+            i++
+        ) {
 
-        const redHigh2 = keep(
-            new cv.Mat(
-                hsv.rows,
-                hsv.cols,
-                hsv.type(),
-                [179, 255, 255, 0]
-            )
-        );
+            const cx =
+                circles.data32F[i * 3];
 
-        // Zelena barva
+            const cy =
+                circles.data32F[i * 3 + 1];
 
-        const greenLow = keep(
-            new cv.Mat(
-                hsv.rows,
-                hsv.cols,
-                hsv.type(),
-                [35, 65, 35, 0]
-            )
-        );
+            const radius =
+                circles.data32F[i * 3 + 2];
 
-        const greenHigh = keep(
-            new cv.Mat(
-                hsv.rows,
-                hsv.cols,
-                hsv.type(),
-                [95, 255, 255, 0]
-            )
-        );
+            // Kandidat je lahko zunanji,
+            // notranji ali okrasni obroc.
 
-        const red1 = keep(new cv.Mat());
-        const red2 = keep(new cv.Mat());
-        const green = keep(new cv.Mat());
-        const mask = keep(new cv.Mat());
+            for (
+                const factor of
+                [0.83, 0.90, 0.97, 1, 1.05, 1.60]
+            ) {
 
-        cv.inRange(
-            hsv, redLow1, redHigh1, red1
-        );
+                const r = radius * factor;
 
-        cv.inRange(
-            hsv, redLow2, redHigh2, red2
-        );
+                candidates.push({
 
-        cv.inRange(
-            hsv, greenLow, greenHigh, green
-        );
+                    cx: cx,
+                    cy: cy,
 
-        cv.bitwise_or(red1, red2, mask);
-        cv.bitwise_or(mask, green, mask);
+                    rx: r,
+                    ry: r,
 
-        // Odstranitev drobnega šuma
+                    angle: 0,
 
-        const kernel = keep(
-            cv.Mat.ones(3, 3, cv.CV_8U)
-        );
-
-        cv.morphologyEx(
-            mask,
-            mask,
-            cv.MORPH_OPEN,
-            kernel
-        );
-
-        const points = [];
-        const xs = [];
-        const ys = [];
-
-        const w = mask.cols;
-        const h = mask.rows;
-
-        for (let y = 0; y < h; y += 2) {
-
-            for (let x = 0; x < w; x += 2) {
-
-                if (mask.data[y * w + x]) {
-
-                    points.push({ x, y });
-                    xs.push(x);
-                    ys.push(y);
-                }
+                    method: "Hough"
+                });
             }
         }
 
-        if (points.length < 200) {
-            return null;
-        }
+        // METODA 2: ISKANJE ELIPS
 
-        // Približna sredina barvnih obročev
-
-        const cx = autoMedian(xs);
-        const cy = autoMedian(ys);
-
-        // Razdelitev slike na 120 smeri
-
-        const bins = Array.from(
-            { length: 120 },
-            () => []
+        const contours = keep(
+            new cv.MatVector()
         );
 
-        for (const point of points) {
-
-            const dx = point.x - cx;
-            const dy = point.y - cy;
-
-            const angle = (
-                Math.atan2(dy, dx) +
-                Math.PI * 2
-            ) % (Math.PI * 2);
-
-            const index = Math.floor(
-                angle / (Math.PI * 2) * 120
-            );
-
-            bins[index].push({
-                x: point.x,
-                y: point.y,
-                radius: Math.hypot(dx, dy)
-            });
-        }
-
-        const outerPoints = [];
-
-        for (const bin of bins) {
-
-            if (bin.length < 3) continue;
-
-            bin.sort(
-                (a, b) => a.radius - b.radius
-            );
-
-            // Zunanji rob barvnega obroča
-
-            const index = Math.floor(
-                (bin.length - 1) * 0.97
-            );
-
-            outerPoints.push(bin[index]);
-        }
-
-        if (outerPoints.length < 90) {
-            return null;
-        }
-
-        const flat = [];
-
-        for (const point of outerPoints) {
-            flat.push(point.x, point.y);
-        }
-
-        const pointMatrix = keep(
-            cv.matFromArray(
-                outerPoints.length,
-                1,
-                cv.CV_32FC2,
-                flat
-            )
+        const hierarchy = keep(
+            new cv.Mat()
         );
 
-        const ellipse = cv.fitEllipse(
-            pointMatrix
+        const edgeCopy = keep(
+            edges.clone()
         );
 
-        const rx = ellipse.size.width / 2;
-        const ry = ellipse.size.height / 2;
+        cv.findContours(
 
-        const angle =
-            ellipse.angle * Math.PI / 180;
+            edgeCopy,
 
-        const minimum = Math.min(rx, ry);
-        const maximum = Math.max(rx, ry);
+            contours,
 
-        // Preverjanje velikosti in kota kamere
+            hierarchy,
 
-        if (
-            minimum < 35 ||
-            minimum / maximum < 0.70
+            cv.RETR_LIST,
+
+            cv.CHAIN_APPROX_SIMPLE
+        );
+
+        let ellipseCount = 0;
+
+        for (
+            let i = 0;
+            i < contours.size();
+            i++
         ) {
-            return null;
+
+            const contour =
+                contours.get(i);
+
+            try {
+
+                if (contour.rows < 20) {
+                    continue;
+                }
+
+                const rect =
+                    cv.boundingRect(contour);
+
+                if (
+                    rect.width <
+                    shortSide * 0.24 ||
+
+                    rect.height <
+                    shortSide * 0.24
+                ) {
+                    continue;
+                }
+
+                const ellipse =
+                    cv.fitEllipse(contour);
+
+                const rx =
+                    ellipse.size.width / 2;
+
+                const ry =
+                    ellipse.size.height / 2;
+
+                if (
+                    Math.min(rx, ry) <
+                    shortSide * 0.12 ||
+
+                    Math.max(rx, ry) >
+                    shortSide * 0.65
+                ) {
+                    continue;
+                }
+
+                ellipseCount++;
+
+                for (
+                    const factor of
+                    [0.83, 0.90, 0.97, 1, 1.05, 1.60]
+                ) {
+
+                    candidates.push({
+
+                        cx: ellipse.center.x,
+                        cy: ellipse.center.y,
+
+                        rx: rx * factor,
+                        ry: ry * factor,
+
+                        angle:
+                            ellipse.angle *
+                            Math.PI / 180,
+
+                        method: "Ellipse"
+                    });
+                }
+
+                if (ellipseCount >= 35) {
+                    break;
+                }
+
+            } finally {
+
+                contour.delete();
+            }
         }
 
-        const board = {
-            cx: ellipse.center.x,
-            cy: ellipse.center.y,
-            rx: rx,
-            ry: ry,
-            angle: angle,
-            rotation: 0,
-            scale: 1
-        };
+        // METODA 3: PREVERJANJE SREDINE
+        // Ce Hough ne najde dobrega kroga.
 
-        // Preverjanje ujemanja robnih točk
+        for (
+            const centerY of
+            [0.35, 0.40, 0.45, 0.50, 0.55]
+        ) {
 
-        let goodPoints = 0;
+            for (
+                const radius of
+                [0.30, 0.35, 0.40, 0.45]
+            ) {
 
-        for (const point of outerPoints) {
+                candidates.push({
 
-            const dx = point.x - board.cx;
-            const dy = point.y - board.cy;
+                    cx: w * 0.50,
+                    cy: h * centerY,
 
-            const x =
-                dx * Math.cos(angle) +
-                dy * Math.sin(angle);
+                    rx: shortSide * radius,
+                    ry: shortSide * radius,
 
-            const y =
-                -dx * Math.sin(angle) +
-                dy * Math.cos(angle);
+                    angle: 0,
 
-            const radius = Math.hypot(
-                x / rx,
-                y / ry
-            );
+                    method: "Center search"
+                });
+            }
+        }
+
+        // OCENJEVANJE VSEH KANDIDATOV
+
+        let best = null;
+        let validCount = 0;
+
+        for (const candidate of candidates) {
+
+            const result =
+                evaluateAdvancedBoard(
+
+                    candidate,
+                    blurred,
+                    edges,
+                    hsv,
+                    profile
+                );
+
+            if (!result) continue;
+
+            validCount++;
 
             if (
-                radius > 0.92 &&
-                radius < 1.08
+                !best ||
+                result.confidence >
+                best.confidence
             ) {
-                goodPoints++;
+                best = result;
             }
         }
 
-        if (
-            goodPoints / outerPoints.length < 0.75
-        ) {
-            return null;
+        // PRIKAZ ROBOV V DEBUG MODE
+
+        if (autoDebugActive) {
+
+            cv.imshow(
+                scanDebugCanvas,
+                edges
+            );
         }
 
-        // Preverjanje, ali je cela tarča vidna
-
-        const extentX = Math.hypot(
-            rx * Math.cos(angle),
-            ry * Math.sin(angle)
+        const elapsed = Math.round(
+            performance.now() - started
         );
 
-        const extentY = Math.hypot(
-            rx * Math.sin(angle),
-            ry * Math.cos(angle)
-        );
+        let report =
 
-        if (
-            board.cx - extentX < 0 ||
-            board.cx + extentX >= w ||
-            board.cy - extentY < 0 ||
-            board.cy + extentY >= h
-        ) {
-            return null;
+            "Profil: " + profile + "\n" +
+
+            "Kamera: " +
+            autoOriginalWidth + " x " +
+            autoOriginalHeight + "\n" +
+
+            "Analiza: " +
+            w + " x " + h + "\n" +
+
+            "Hough krogi: " +
+            houghCount + "\n" +
+
+            "Elipse: " +
+            ellipseCount + "\n" +
+
+            "Kandidati: " +
+            candidates.length + "\n" +
+
+            "Veljavni kandidati: " +
+            validCount + "\n" +
+
+            "Cas analize: " +
+            elapsed + " ms\n";
+
+        if (best) {
+
+            report +=
+
+                "\nNajboljsa metoda: " +
+                best.method + "\n" +
+
+                "Zunanji rob: " +
+                Math.round(
+                    best.outerScore * 100
+                ) + " %\n" +
+
+                "Notranji rob: " +
+                Math.round(
+                    best.innerScore * 100
+                ) + " %\n" +
+
+                "Barve: " +
+                Math.round(
+                    best.colorScore * 100
+                ) + " %\n" +
+
+                "Igralna polja: " +
+                Math.round(
+                    best.sectorScore * 100
+                ) + " %\n" +
+
+                "Ocena zaznave: " +
+                Math.round(
+                    best.confidence
+                ) + " %\n";
         }
 
-        // Približna orientacija:
-        // številka 20 je praviloma zgoraj.
+        writeScanDebug(report);
 
-        const ux = -Math.sin(angle) / rx;
-        const uy = -Math.cos(angle) / ry;
-
-        board.rotation = Math.atan2(
-            ux, -uy
+        updateScanConfidence(
+            best ? best.confidence : 0
         );
 
-        return board;
+        return best;
 
     } finally {
 
-        // Sprostitev pomnilnika OpenCV
-
         for (const mat of mats.reverse()) {
+
             mat.delete();
         }
     }
@@ -712,7 +1223,7 @@ function findAutoBoard() {
 
 
 // ==========================================
-// PRETVORBA KOORDINAT TARČE
+// PRETVORBA TOCK TARCE
 // ==========================================
 
 function autoBoardPoint(radius, degrees) {
@@ -745,24 +1256,33 @@ function autoBoardPoint(radius, degrees) {
 
 
 // ==========================================
-// RISANJE OBROČEV
+// RISANJE OBROCEV
 // ==========================================
 
 function drawAutoRing(radius, color) {
 
     autoScanContext.beginPath();
 
-    for (let a = 0; a <= 360; a += 2) {
+    for (
+        let angle = 0;
+        angle <= 360;
+        angle += 2
+    ) {
 
-        const p = autoBoardPoint(radius, a);
+        const p =
+            autoBoardPoint(radius, angle);
 
-        if (a === 0) {
+        if (angle === 0) {
 
-            autoScanContext.moveTo(p.x, p.y);
+            autoScanContext.moveTo(
+                p.x, p.y
+            );
 
         } else {
 
-            autoScanContext.lineTo(p.x, p.y);
+            autoScanContext.lineTo(
+                p.x, p.y
+            );
         }
     }
 
@@ -776,12 +1296,12 @@ function drawAutoRing(radius, color) {
 
 
 // ==========================================
-// RISANJE CELOTNE MREŽE
+// RISANJE MREZE
 // ==========================================
 
 function drawAutoBoard() {
 
-    if (!autoBoard) return;
+    autoScanCanvas.hidden = false;
 
     autoScanContext.drawImage(
         autoScanSource,
@@ -789,36 +1309,47 @@ function drawAutoBoard() {
         0
     );
 
-    // Double obroč
+    if (!autoBoard) return;
 
     drawAutoRing(1, "#22c55e");
-    drawAutoRing(162 / 170, "#38bdf8");
 
-    // Triple obroč
+    drawAutoRing(
+        162 / 170,
+        "#38bdf8"
+    );
 
-    drawAutoRing(107 / 170, "#38bdf8");
-    drawAutoRing(99 / 170, "#38bdf8");
+    drawAutoRing(
+        107 / 170,
+        "#38bdf8"
+    );
 
-    // Bull
+    drawAutoRing(
+        99 / 170,
+        "#38bdf8"
+    );
 
-    drawAutoRing(15.9 / 170, "#38bdf8");
-    drawAutoRing(6.35 / 170, "#22c55e");
+    drawAutoRing(
+        15.9 / 170,
+        "#38bdf8"
+    );
 
-    // Meje vseh dvajsetih sektorjev
+    drawAutoRing(
+        6.35 / 170,
+        "#22c55e"
+    );
 
     for (let i = 0; i < 20; i++) {
 
         const angle = i * 18 - 9;
 
-        const inner = autoBoardPoint(
-            15.9 / 170,
-            angle
-        );
+        const inner =
+            autoBoardPoint(
+                15.9 / 170,
+                angle
+            );
 
-        const outer = autoBoardPoint(
-            1,
-            angle
-        );
+        const outer =
+            autoBoardPoint(1, angle);
 
         autoScanContext.beginPath();
 
@@ -837,17 +1368,17 @@ function drawAutoBoard() {
 
         autoScanContext.stroke();
 
-        // Prikaz številk
-
-        const label = autoBoardPoint(
-            0.82,
-            i * 18
-        );
+        const label =
+            autoBoardPoint(
+                0.80,
+                i * 18
+            );
 
         autoScanContext.font =
             "bold 15px Arial";
 
-        autoScanContext.textAlign = "center";
+        autoScanContext.textAlign =
+            "center";
 
         autoScanContext.strokeStyle =
             "#000000";
@@ -870,10 +1401,13 @@ function drawAutoBoard() {
         );
     }
 
-    // Pet kalibracijskih točk
-
     const markers = [
-        { x: autoBoard.cx, y: autoBoard.cy },
+
+        {
+            x: autoBoard.cx,
+            y: autoBoard.cy
+        },
+
         autoBoardPoint(1, 0),
         autoBoardPoint(1, 90),
         autoBoardPoint(1, 180),
@@ -887,7 +1421,7 @@ function drawAutoBoard() {
         autoScanContext.arc(
             p.x,
             p.y,
-            5,
+            4,
             0,
             Math.PI * 2
         );
@@ -900,20 +1434,331 @@ function drawAutoBoard() {
         autoScanContext.strokeStyle =
             "#ffffff";
 
-        autoScanContext.lineWidth = 1.5;
-
         autoScanContext.stroke();
     }
 }
 
 
 // ==========================================
-// ROČNI POPRAVKI MREŽE
+// PRIPRAVA SKENIRANJA
+// ==========================================
+
+function prepareAdvancedScan() {
+
+    if (!checkAutoCamera()) {
+        return false;
+    }
+
+    if (
+        typeof stopSmartDetection === "function"
+    ) {
+        stopSmartDetection();
+    }
+
+    if (
+        typeof precisionActive !== "undefined" &&
+        precisionActive
+    ) {
+        cancelPrecision();
+    }
+
+    calibrationMode = false;
+    scoreTestMode = false;
+    pendingScore = null;
+
+    autoBoard = null;
+    autoScanActive = true;
+
+    autoScanControls.hidden = true;
+
+    autoStableCount = 0;
+    autoPreviousBoard = null;
+
+    updateScanConfidence(0);
+
+    video.style.display = "block";
+    canvas.style.display = "none";
+
+    return true;
+}
+
+
+// ==========================================
+// ENKRATNO SKENIRANJE
+// ==========================================
+
+function startAutoScan() {
+
+    stopLiveScan(false);
+
+    if (autoScanBusy) return;
+
+    if (!prepareAdvancedScan()) {
+        return;
+    }
+
+    autoScanStatus.textContent =
+        "Skeniram obliko, robove in polja...";
+
+    setTimeout(function () {
+
+        if (!autoScanActive) return;
+
+        runAdvancedScan(false);
+
+    }, 30);
+}
+
+
+// ==========================================
+// LIVE SCAN
+// ==========================================
+
+function startLiveScan() {
+
+    stopLiveScan(false);
+
+    if (autoScanBusy) return;
+
+    if (!prepareAdvancedScan()) {
+        return;
+    }
+
+    autoLiveActive = true;
+
+    autoScanStatus.textContent =
+        "Live Scan aktiven. Miruj s kamero.";
+
+    setTimeout(liveScanLoop, 30);
+}
+
+function liveScanLoop() {
+
+    if (!autoLiveActive) return;
+
+    if (!checkAutoCamera()) {
+
+        stopLiveScan(false);
+        return;
+    }
+
+    runAdvancedScan(true);
+
+    if (autoLiveActive) {
+
+        autoLiveTimer = setTimeout(
+            liveScanLoop,
+            AUTO_SCAN_INTERVAL
+        );
+    }
+}
+
+function stopLiveScan(showStatus = true) {
+
+    autoLiveActive = false;
+
+    clearTimeout(autoLiveTimer);
+
+    autoLiveTimer = null;
+
+    if (showStatus) {
+
+        autoScanStatus.textContent =
+            "Live Scan ustavljen.";
+
+        if (autoBoard) {
+
+            autoScanControls.hidden = false;
+
+            autoScanStatus.textContent =
+                "Preveri zadnjo zaznano mrezo.";
+        }
+    }
+}
+
+
+// ==========================================
+// PREVERJANJE STABILNOSTI
+// ==========================================
+
+function checkAdvancedStability(board) {
+
+    if (!autoPreviousBoard) {
+
+        autoPreviousBoard = { ...board };
+
+        autoStableCount = 1;
+
+        return false;
+    }
+
+    const distance = Math.hypot(
+
+        board.cx - autoPreviousBoard.cx,
+
+        board.cy - autoPreviousBoard.cy
+    );
+
+    const radiusDifference = Math.abs(
+
+        board.rx - autoPreviousBoard.rx
+    );
+
+    if (
+        distance < board.rx * 0.025 &&
+
+        radiusDifference <
+        board.rx * 0.025 &&
+
+        Math.abs(
+            board.ry -
+            autoPreviousBoard.ry
+        ) < board.ry * 0.025
+    ) {
+
+        autoStableCount++;
+
+    } else {
+
+        autoStableCount = 1;
+    }
+
+    autoPreviousBoard = { ...board };
+
+    return autoStableCount >= 3;
+}
+
+
+// ==========================================
+// IZVAJANJE ANALIZE
+// ==========================================
+
+function runAdvancedScan(live) {
+
+    if (
+        autoScanBusy ||
+        !checkAutoCamera()
+    ) {
+        return;
+    }
+
+    autoScanBusy = true;
+
+    try {
+
+        captureAdvancedFrame();
+
+        autoBoard = findAutoBoard();
+
+        if (!autoBoard) {
+
+            autoStableCount = 0;
+            autoPreviousBoard = null;
+
+            autoScanControls.hidden = true;
+
+            autoScanStatus.textContent =
+                "Tarce nisem nasel. " +
+                "Preveri Debug Mode.";
+
+            drawAutoBoard();
+
+            return;
+        }
+
+        drawAutoBoard();
+
+        const confidence =
+            autoBoard.confidence;
+
+        const stable =
+            checkAdvancedStability(
+                autoBoard
+            );
+
+        if (live) {
+
+            autoScanControls.hidden = true;
+
+            autoScanStatus.textContent =
+
+                "Live Scan: " +
+
+                Math.round(confidence) +
+
+                " % | Stabilnost: " +
+
+                Math.min(autoStableCount, 3) +
+
+                "/3";
+
+            if (
+                confidence >= 55 &&
+                stable
+            ) {
+
+                stopLiveScan(false);
+
+                autoScanControls.hidden =
+                    false;
+
+                autoScanStatus.textContent =
+                    "Stabilen kandidat najden. " +
+                    "Preveri mrezo.";
+            }
+
+        } else {
+
+            autoScanControls.hidden = false;
+
+            if (confidence >= 55) {
+
+                autoScanStatus.textContent =
+                    "Tarca verjetno najdena. " +
+                    "Preveri mrezo.";
+
+            } else {
+
+                autoScanStatus.textContent =
+                    "Sibka zaznava. " +
+                    "Prikazan je najboljsi kandidat. " +
+                    "Preveri Debug Mode.";
+            }
+        }
+
+    } catch (error) {
+
+        console.error(error);
+
+        stopLiveScan(false);
+
+        autoBoard = null;
+
+        autoScanControls.hidden = true;
+
+        autoScanStatus.textContent =
+            "Napaka: " + error.message;
+
+        writeScanDebug(
+            String(error.stack || error)
+        );
+
+    } finally {
+
+        autoScanBusy = false;
+    }
+}
+
+
+// ==========================================
+// ROCNO PRILAGAJANJE MREZE
 // ==========================================
 
 function rotateAutoScan(degrees) {
 
-    if (!autoScanActive) return;
+    if (!autoBoard) return;
+
+    stopLiveScan(false);
 
     autoBoard.rotation +=
         degrees * Math.PI / 180;
@@ -923,12 +1768,16 @@ function rotateAutoScan(degrees) {
 
 function resizeAutoScan(direction) {
 
-    if (!autoScanActive) return;
+    if (!autoBoard) return;
+
+    stopLiveScan(false);
 
     autoBoard.scale = Math.max(
-        0.7,
+
+        0.5,
+
         Math.min(
-            1.3,
+            1.5,
             autoBoard.scale +
             direction * 0.005
         )
@@ -939,7 +1788,9 @@ function resizeAutoScan(direction) {
 
 function moveAutoScan(dx, dy) {
 
-    if (!autoScanActive) return;
+    if (!autoBoard) return;
+
+    stopLiveScan(false);
 
     autoBoard.cx += dx;
     autoBoard.cy += dy;
@@ -954,55 +1805,67 @@ function moveAutoScan(dx, dy) {
 
 function confirmAutoScan() {
 
-    if (!autoScanActive || !autoBoard) {
+    stopLiveScan(false);
+
+    if (
+        !autoScanActive ||
+        !autoBoard ||
+        !autoCrop
+    ) {
         return;
     }
 
     if (
+
         !cameraStream ||
-        video.videoWidth !== autoOriginalWidth ||
-        video.videoHeight !== autoOriginalHeight ||
-        boardProfile.value !== autoProfile
+
+        !video.srcObject ||
+
+        video.srcObject.getVideoTracks()[0]
+        !== autoTrack ||
+
+        video.videoWidth
+        !== autoOriginalWidth ||
+
+        video.videoHeight
+        !== autoOriginalHeight ||
+
+        boardProfile.value
+        !== autoProfile ||
+
+        (
+            typeof zoomRevision !== "undefined" &&
+
+            autoZoomRevision !== zoomRevision
+        )
+
     ) {
 
         cancelAutoScan();
 
         autoScanStatus.textContent =
-            "Kamera ali tarča se je spremenila. " +
+            "Kamera ali povecava spremenjena. " +
             "Ponovi skeniranje.";
 
         return;
     }
 
     if (!window.confirm(
-        "Ali se mreža ujema s tarčo, " +
-        "vključno s številko 20?"
+
+        "Ali se sredina, obroci in " +
+        "stevilka 20 ujemajo s tarco?"
+
     )) {
         return;
     }
 
-    
-if (
-    autoZoomRevision !== zoomRevision
-) {
+    const scaleX =
+        autoCrop.width /
+        autoScanSource.width;
 
-    cancelAutoScan();
-
-    autoScanStatus.textContent =
-        "Povečava je bila spremenjena. " +
-        "Ponovi skeniranje.";
-
-    return;
-}
-
-const scaleX =
-    autoCrop.width /
-    autoScanSource.width;
-
-const scaleY =
-    autoCrop.height /
-    autoScanSource.height;
-
+    const scaleY =
+        autoCrop.height /
+        autoScanSource.height;
 
     const points = [
 
@@ -1015,22 +1878,25 @@ const scaleY =
         autoBoardPoint(1, 90),
         autoBoardPoint(1, 180),
         autoBoardPoint(1, 270)
-
     ];
 
-calibrationPoints = points.map(
-    point => ({
-        x: autoCrop.x +
-            point.x * scaleX,
+    calibrationPoints = points.map(
 
-        y: autoCrop.y +
-            point.y * scaleY
-    })
-);
+        point => ({
 
+            x: autoCrop.x +
+                point.x * scaleX,
 
-    canvas.width = autoOriginalWidth;
-    canvas.height = autoOriginalHeight;
+            y: autoCrop.y +
+                point.y * scaleY
+        })
+    );
+
+    canvas.width =
+        autoOriginalWidth;
+
+    canvas.height =
+        autoOriginalHeight;
 
     calibrationMode = false;
     scoreTestMode = false;
@@ -1038,28 +1904,44 @@ calibrationPoints = points.map(
     pendingScore = null;
     referenceImage = null;
 
-    // Uporabimo obstoječi sistem kalibracije
+    try {
 
-    finishCalibration();
+        finishCalibration();
 
-    autoScanActive = false;
+        autoScanActive = false;
 
-    autoScanCanvas.hidden = true;
-    autoScanControls.hidden = true;
+        autoScanControls.hidden = true;
+        autoScanCanvas.hidden = true;
 
-    if (calibrationMatrix) {
+        if (
+            typeof calibrationMatrix
+            !== "undefined" &&
+
+            calibrationMatrix
+        ) {
+
+            autoScanStatus.textContent =
+                "✓ Kalibracija shranjena.";
+
+            autoScanStatus.style.color =
+                "#22c55e";
+
+        } else {
+
+            autoScanStatus.textContent =
+                "Preveri rezultat kalibracije " +
+                "v glavnem panelu.";
+        }
+
+    } catch (error) {
 
         autoScanStatus.textContent =
-            "✓ Auto Scan: kalibracija shranjena.";
+            "Napaka kalibracije: " +
+            error.message;
 
-        autoScanStatus.style.color =
-            "#22c55e";
-
-    } else {
-
-        autoScanStatus.textContent =
-            "Kalibracija ni uspela. " +
-            "Ponovi skeniranje.";
+        writeScanDebug(
+            String(error.stack || error)
+        );
     }
 }
 
@@ -1070,13 +1952,20 @@ calibrationPoints = points.map(
 
 function cancelAutoScan() {
 
+    stopLiveScan(false);
+
     autoScanActive = false;
     autoBoard = null;
+
+    autoPreviousBoard = null;
+    autoStableCount = 0;
 
     autoScanCanvas.hidden = true;
     autoScanControls.hidden = true;
 
     video.style.display = "block";
+
+    updateScanConfidence(0);
 
     autoScanStatus.style.color =
         "#38bdf8";
@@ -1087,14 +1976,32 @@ function cancelAutoScan() {
 
 
 // ==========================================
-// PREKLIC OB MENJAVI TARČE
+// PREKLIC OB MENJAVI TARCE
 // ==========================================
 
 boardProfile.addEventListener(
+
     "change",
-    function() {
+
+    function () {
 
         if (autoScanActive) {
+
+            cancelAutoScan();
+        }
+    }
+);
+
+document.getElementById(
+    "scanMethod"
+).addEventListener(
+
+    "change",
+
+    function () {
+
+        if (autoScanActive) {
+
             cancelAutoScan();
         }
     }
@@ -1106,8 +2013,10 @@ boardProfile.addEventListener(
 // ==========================================
 
 document.addEventListener(
+
     "click",
-    function(event) {
+
+    function (event) {
 
         if (!autoScanActive) return;
 
@@ -1130,21 +2039,43 @@ document.addEventListener(
             "captureReference()",
             "detectChanges()",
             "startSmartDetection()"
-
         ];
 
-        if (actions.includes(action.trim())) {
+        if (
+            actions.includes(action.trim())
+        ) {
+
             cancelAutoScan();
         }
     },
+
     true
 );
 
 document.addEventListener(
-    "visibilitychange",
-    function() {
 
-        if (document.hidden && autoScanActive) {
+    "visibilitychange",
+
+    function () {
+
+        if (
+            document.hidden &&
+            autoScanActive
+        ) {
+
+            cancelAutoScan();
+        }
+    }
+);
+
+video.addEventListener(
+
+    "resize",
+
+    function () {
+
+        if (autoScanActive) {
+
             cancelAutoScan();
         }
     }
