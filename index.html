@@ -144,6 +144,71 @@
 
     </div>
 
+<div id="cameraZoomPanel">
+
+    <h2>📷 Camera Zoom HD</h2>
+
+    <p id="cameraResolution">
+        Kamera še ni aktivna.
+    </p>
+
+    <canvas id="zoomPreview" hidden></canvas>
+
+    <div class="zoom-header">
+
+        <span>Povečava kamere</span>
+
+        <strong id="cameraZoomValue">
+            1.0×
+        </strong>
+
+    </div>
+
+    <input
+        type="range"
+        id="cameraZoomRange"
+        min="1"
+        max="5"
+        step="0.1"
+        value="1"
+        oninput="setCameraZoom(this.value)"
+    >
+
+    <div class="zoom-presets">
+
+        <button onclick="setCameraZoom(1)">
+            1×
+        </button>
+
+        <button onclick="setCameraZoom(2)">
+            2×
+        </button>
+
+        <button onclick="setCameraZoom(3)">
+            3×
+        </button>
+
+        <button onclick="setCameraZoom(4)">
+            4×
+        </button>
+
+        <button onclick="setCameraZoom(5)">
+            5×
+        </button>
+
+    </div>
+
+    <button onclick="enableHDCamera()">
+        Aktiviraj HD kamero
+    </button>
+
+    <p id="cameraZoomStatus">
+        Najprej vklopi kamero.
+    </p>
+
+</div>
+
+
 <div id="autoScanPanel">
 
     <h2>🎯 Auto Board Scan</h2>
@@ -383,7 +448,7 @@
 
     <footer>
         <p>🔴 Kamera še ni povezana</p>
-        <p>MJ Darts | Version 4.1</p>
+        <p>MJ Darts | Version 4.1.3</p>
     </footer>
 
 </main>
@@ -394,6 +459,7 @@
 <script src="calibration.js"></script>
 <script src="precision.js"></script>
 <script src="smartDetection.js"></script>
-<script src="autoScan.js"></script>
+<script src="cameraZoom.js?v=413"></script>
+<script src="autoScan.js?v=413"></script>
 </body>
 </html>

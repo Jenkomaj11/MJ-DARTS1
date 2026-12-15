@@ -588,3 +588,89 @@ footer {
     color: white;
     font-weight: bold;
 }
+
+/* ==================================
+   MJ DARTS V4.1.3 CAMERA ZOOM
+   ================================== */
+
+#cameraZoomPanel {
+    margin-top: 20px;
+    padding: 16px;
+    background: #111827;
+    border: 1px solid #38bdf8;
+    border-radius: 12px;
+}
+
+#cameraZoomPanel h2 {
+    color: #38bdf8;
+    text-align: center;
+}
+
+#cameraResolution {
+    color: #22c55e;
+    text-align: center;
+    font-size: 14px;
+}
+
+#zoomPreview {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    background: black;
+    margin-bottom: 15px;
+}
+
+#zoomPreview[hidden] {
+    display: none !important;
+}
+
+.zoom-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 15px 0;
+    color: white;
+}
+
+#cameraZoomValue {
+    color: #38bdf8;
+    font-size: 25px;
+}
+
+#cameraZoomRange {
+    width: 100%;
+    accent-color: #38bdf8;
+    margin: 10px 0 20px;
+}
+
+.zoom-presets {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+}
+
+.zoom-presets button {
+    background: #1e293b;
+    color: white;
+    padding: 10px 4px;
+    border-radius: 8px;
+    min-height: 45px;
+}
+
+#cameraZoomPanel > button {
+    width: 100%;
+    background: #0369a1;
+    color: white;
+    font-weight: bold;
+    margin-top: 15px;
+    padding: 14px;
+    border-radius: 8px;
+}
+
+#cameraZoomStatus {
+    color: #94a3b8;
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.5;
+}

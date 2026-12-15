@@ -34,7 +34,10 @@ let autoOriginalWidth = 0;
 let autoOriginalHeight = 0;
 let autoProfile = null;
 
-const AUTO_SCAN_WIDTH = 960;
+const AUTO_SCAN_WIDTH = 1920;
+
+let autoCrop = null;
+let autoZoomRevision = 0;
 
 const autoNumbers = [
     20, 1, 18, 4, 13,
@@ -265,16 +268,21 @@ function startAutoScan() {
 
     autoProfile = boardProfile.value;
 
-    autoScanSource.width = Math.min(
-        AUTO_SCAN_WIDTH,
-        autoOriginalWidth
-    );
+    
+autoCrop = getCameraCrop();
 
-    autoScanSource.height = Math.round(
-        autoScanSource.width *
-        autoOriginalHeight /
-        autoOriginalWidth
-    );
+autoZoomRevision = zoomRevision;
+
+autoScanSource.width = Math.min(
+    AUTO_SCAN_WIDTH,
+    Math.round(autoCrop.width)
+);
+
+autoScanSource.height = Math.round(
+    autoScanSource.width *
+    autoCrop.height /
+    autoCrop.width
+);
 
     autoScanCanvas.width =
         autoScanSource.width;
@@ -282,13 +290,19 @@ function startAutoScan() {
     autoScanCanvas.height =
         autoScanSource.height;
 
-    autoScanSourceContext.drawImage(
-        video,
-        0,
-        0,
-        autoScanSource.width,
-        autoScanSource.height
-    );
+ 
+autoScanSourceContext.drawImage(
+    video,
+    autoCrop.x,
+    autoCrop.y,
+    autoCrop.width,
+    autoCrop.height,
+    0,
+    0,
+    autoScanSource.width,
+    autoScanSource.height
+);
+
 
     autoScanStatus.textContent =
         "Skeniram barve in robove tarče...";
@@ -601,7 +615,7 @@ function findAutoBoard() {
         // Preverjanje velikosti in kota kamere
 
         if (
-            minimum < 50 ||
+            minimum < 35 ||
             minimum / maximum < 0.70
         ) {
             return null;
@@ -967,13 +981,28 @@ function confirmAutoScan() {
         return;
     }
 
-    const scaleX =
-        autoOriginalWidth /
-        autoScanSource.width;
+    
+if (
+    autoZoomRevision !== zoomRevision
+) {
 
-    const scaleY =
-        autoOriginalHeight /
-        autoScanSource.height;
+    cancelAutoScan();
+
+    autoScanStatus.textContent =
+        "Povečava je bila spremenjena. " +
+        "Ponovi skeniranje.";
+
+    return;
+}
+
+const scaleX =
+    autoCrop.width /
+    autoScanSource.width;
+
+const scaleY =
+    autoCrop.height /
+    autoScanSource.height;
+
 
     const points = [
 
@@ -989,12 +1018,16 @@ function confirmAutoScan() {
 
     ];
 
-    calibrationPoints = points.map(
-        point => ({
-            x: point.x * scaleX,
-            y: point.y * scaleY
-        })
-    );
+calibrationPoints = points.map(
+    point => ({
+        x: autoCrop.x +
+            point.x * scaleX,
+
+        y: autoCrop.y +
+            point.y * scaleY
+    })
+);
+
 
     canvas.width = autoOriginalWidth;
     canvas.height = autoOriginalHeight;

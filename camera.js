@@ -18,20 +18,24 @@ async function startCamera() {
         }
 
         cameraStream = await navigator.mediaDevices.getUserMedia({
+
             video: {
                 facingMode: {
                     ideal: "environment"
                 },
                 width: {
-                    ideal: 1920
+                    ideal: 3840
                 },
                 height: {
-                    ideal: 1080
+                    ideal: 2160
+                },
+                frameRate: {
+                    ideal: 30,
+                    max: 30
                 }
             },
             audio: false
         });
-
         video.srcObject = cameraStream;
 
         await video.play();
